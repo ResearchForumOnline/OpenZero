@@ -77,13 +77,13 @@ training, peer-to-peer GPU pooling or a guarantee of AGI.
 On a Linux machine you administer, review the script before running:
 
 ```bash
-mkdir -p openzero-bootstrap && cd openzero-bootstrap
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
-sha256sum -c install.sh.sha256
-less install.sh
-bash install.sh --desktop
+mkdir -p openzero-bootstrap && cd openzero-bootstrap &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+sha256sum -c install.sh.sha256 && less install.sh
 ```
+
+After successful verification and review, run `bash install.sh --desktop`. For a large node, append `--large` and follow the [Fit 3 guide](openzero/docs/FIT3.md).
 
 For a headless node use `--server --no-tab-pilot`; `--skip-model` avoids the
 large default-model download. The runtime archive is separately verified before

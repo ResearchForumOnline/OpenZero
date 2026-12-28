@@ -23,12 +23,12 @@ This page explains the public download paths for OpenZero.
 Review and verify the pinned installer:
 
 ```bash
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
-sha256sum -c install.sh.sha256
-less install.sh
-bash install.sh
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+sha256sum -c install.sh.sha256 && less install.sh
 ```
+
+After successful verification and review, run `bash install.sh`. For a large node, append `--large` and follow the [Fit 3 guide](FIT3.md).
 
 The installer separately verifies the runtime ZIP. GitHub is a distribution
 host, not a model or Hive main node. You may mirror matching release assets via
@@ -45,12 +45,7 @@ cd ~/openzero
 bash update.sh
 ```
 
-or from a cloned repository:
-
-```bash
-cd OpenZero/openzero
-bash update.sh
-```
+For a custom install, replace `~/openzero` with the existing runtime directory. Keep the source checkout separate. The updater replaces managed files in its target directory.
 
 ## Offline Release
 

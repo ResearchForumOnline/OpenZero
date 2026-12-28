@@ -315,7 +315,10 @@ def repair_runtime(auto_update: bool = True) -> Dict[str, object]:
         target_model = choose_installed_model(installed, env)
 
     did_upgrade = False
-    if not target_model:
+    if not target_model and not env_bool(env, "OPENZERO_REPAIR_PULL_MODELS", False):
+        logs.append({"step": "manual-model-required",
+                     "output": "No local model is available. Choose a model in the panel. Automatic downloads are off."})
+    elif not target_model:
         for candidate in candidates:
             pulled = pull_model(candidate)
             logs.append({"step": f"pull {candidate}", "output": str(pulled["output"])})
@@ -351,7 +354,7 @@ def repair_runtime(auto_update: bool = True) -> Dict[str, object]:
         "api_error": api_state["error"],
         "did_upgrade_ollama": did_upgrade,
         "logs": logs,
-        "status": "healthy" if api_state["reachable"] and (target_model or saved_model or model_is_probably_cloud(saved_model)) else "degraded",
+        "status": "healthy" if api_state["reachable"] and (target_model or model_is_probably_cloud(saved_model)) else "degraded",
         "env_model": env_after.get("ACTIVE_MODEL", ""),
         "engine": "ollama",
     }

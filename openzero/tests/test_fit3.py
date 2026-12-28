@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from brain import fit3, openzero_config
 import fit3_server
 import openzero_doctor
+import openzero_watchdog
 
 
 class Fit3Tests(unittest.TestCase):
@@ -162,3 +163,36 @@ class Fit3Tests(unittest.TestCase):
             report = openzero_doctor.repair_runtime()
         self.assertEqual(report["env_model"], env["ACTIVE_MODEL"])
         self.assertEqual(report["effective_model"], "openzerogemma:latest")
+
+    def test_watchdog_checks_fit3_without_starting_or_repairing_another_engine(self):
+        with patch.object(openzero_watchdog, "load_env", return_value={"ACTIVE_MODEL": fit3.MODEL}), \
+             patch.object(openzero_watchdog, "write_log"), \
+             patch.object(openzero_watchdog, "ensure_services") as services, \
+             patch.object(openzero_watchdog, "maybe_run_janitor"), \
+             patch.object(openzero_watchdog, "run_doctor") as doctor, \
+             patch.object(openzero_watchdog, "ensure_ollama", side_effect=AssertionError), \
+             patch.object(openzero_watchdog, "ollama_api_ready", side_effect=AssertionError), \
+             patch.object(openzero_watchdog, "maybe_run_runtime_repair", side_effect=AssertionError), \
+             patch.object(openzero_watchdog.time, "sleep", side_effect=StopIteration):
+            with self.assertRaises(StopIteration):
+                openzero_watchdog.main()
+        services.assert_called_once_with()
+        doctor.assert_called_once_with()
+
+    def test_empty_ollama_runtime_requires_opt_in_before_downloading(self):
+        env = {"ACTIVE_MODEL": "gemma4:e2b", "LOCAL_ENGINE": "ollama"}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(openzero_doctor, "RUNTIME_STATE_PATH", str(Path(directory) / "state.json")), \
+             patch.object(openzero_doctor, "load_env", return_value=env), \
+             patch.object(openzero_doctor, "ensure_local_ollama_process", return_value=[]), \
+             patch.object(openzero_doctor, "list_ollama_models", return_value=[]), \
+             patch.object(openzero_doctor, "ollama_api_status", return_value={"reachable": True, "error": ""}), \
+             patch.object(openzero_doctor, "pull_model", return_value={"ok": True, "output": ""}) as pull, \
+             patch.object(openzero_doctor, "save_env_values", side_effect=lambda _, values: values):
+            report = openzero_doctor.repair_runtime()
+            pull.assert_not_called()
+            self.assertEqual(report["status"], "degraded")
+            self.assertEqual(report["logs"][-1]["step"], "manual-model-required")
+            env["OPENZERO_REPAIR_PULL_MODELS"] = "true"
+            openzero_doctor.repair_runtime()
+            pull.assert_called_once_with("gemma4:e2b")

@@ -1,4 +1,4 @@
-# OpenZero 7.3: no required main node
+# Independent OpenZero nodes
 
 Each installation owns its panel, models, private configuration, local knowledge,
 tool authority and run checkpoints. No owner registration, company database or
@@ -26,7 +26,8 @@ summary. It does not export API keys, endpoints, private peer state or prompts.
 For disconnected operation with prerequisites already installed, set
 `OLLAMA_AUTO_REPAIR_ENABLED=false`. Model errors then respect that choice and
 report that repair is disabled. Automatic repair remains available for online
-nodes and reports when it may download missing components or models. Optional
+nodes. Downloading fallback Ollama models during a repair requires explicit
+opt-in with `OPENZERO_REPAIR_PULL_MODELS=true`. Optional
 web tools and manually selected peers remain separate network operations;
 this setting is not an operating-system firewall.
 

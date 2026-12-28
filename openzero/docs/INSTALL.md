@@ -34,15 +34,23 @@ Useful baseline:
 
 ## Fresh Install
 
+Use a normal Linux account with sudo access on a machine running systemd. Run the installer as that account so it owns its files and services. The installer uses sudo for system packages and service setup. The local panel listens on 127.0.0.1. The commands below target the published **v7.4.0** release. If the assets are missing or the checksum fails, stop and consult the [published releases](https://github.com/ResearchForumOnline/OpenZero/releases).
+
 ```bash
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
-sha256sum -c install.sh.sha256
-less install.sh
-bash install.sh
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+sha256sum -c install.sh.sha256 && less install.sh
 ```
 
-The installer prepares:
+After checking the output and reviewing the script, choose **one** command.
+
+| Goal | Command |
+| --- | --- |
+| Standard node with Ministral | `bash install.sh` |
+| Existing Fit 3 file and separate llama.cpp server | `bash install.sh --large` |
+| Ollama software without a model download | `bash install.sh --skip-model` |
+
+The standard installer prepares the following components.
 
 - system packages;
 - OpenZero release files;
@@ -85,22 +93,24 @@ This enables `VOICE_ENABLED=true` and `VOICE_TTS_ENABLED=true` and attempts to i
 bash install.sh --bitnet
 ```
 
-BitNet is a separate optional CPU-efficient lane. OpenZero stays on Ollama/Gemma unless BitNet is installed and activated.
+BitNet is optional. Choose it separately from the Fit 3 profile.
 
 ## Update
+
+Check the [latest release](https://github.com/ResearchForumOnline/OpenZero/releases/latest) first. Wait until the installer, runtime ZIP and both corresponding checksums have been published. Save a private backup of your configuration before upgrading. Run the updater in the existing node directory, using the same Linux account as before.
 
 ```bash
 cd ~/openzero
 bash update.sh
 ```
 
-The update path is intended to refresh OpenZero code and runtime helpers without deleting private `.env` values.
+The updater verifies the latest published installer, which selects its own versioned ZIP. It preserves your selected model, and the installer saves replaced program files under `backups/`. Retired host defaults and the obsolete plaintext sudo password setting are removed. To switch to Fit 3, use [the existing-node instructions](FIT3.md#existing-node) after updating.
 
 ## First Boot Checklist
 
 1. Open the Super Panel.
-2. Confirm Ollama status.
-3. Install or repair a local model if needed.
+2. For Fit 3, start the dedicated server and run `python3 fit3_server.py --status`. Otherwise check your selected engine.
+3. Use the panel to choose any missing Ollama model. Runtime repair leaves model downloads off by default.
 4. Choose CPU profile: compact, balanced, or max.
 5. Create an OpenZero API key if you want ZeroThink integration.
 6. Enable Moltbot Vision only when you need browser/page inspection.
@@ -113,6 +123,7 @@ The update path is intended to refresh OpenZero code and runtime helpers without
 | --- | --- |
 | `1024` | OpenZero panel/API by default. |
 | `11434` | Ollama local API. |
+| `18185` | Optional loopback Fit 3 server. Keep this port private. |
 | `17493` | Voicebox default local API when running. |
 
 ## Do Not Expose Blindly

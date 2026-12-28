@@ -1,5 +1,13 @@
 # OpenZero Updates
 
+## OpenZero 7.4.0
+
+- On a new Linux node, choose `--large` to use [SpectraMind Q ZChip Fit 3](FIT3.md) with a dedicated local llama.cpp server. Supply the separate 30.13 GB file yourself. The standard profile still uses Ministral.
+- Existing nodes keep their selected model. The watchdog checks Fit 3 without trying to start Ollama, and runtime repair leaves fallback downloads off unless you enable them.
+- Run a [local V14 check](FIT3.md#optional-signed-v14-check) with ZMath Code 0.1.9. A separate optional prompt tests a running server.
+
+Follow the [installation and update guide](INSTALL.md) after the release assets are published.
+
 ## OpenZero 7.3 — independent nodes
 
 - No required owner main node; empty remote Hive default and loopback panel.

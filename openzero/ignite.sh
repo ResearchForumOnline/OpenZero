@@ -54,19 +54,31 @@ ensure_local_ollama() {
 cd "${SCRIPT_DIR}" || exit 1
 
 ensure_local_ollama
-python3 "${SCRIPT_DIR}/openzero_doctor.py" --repair-runtime --quiet >/dev/null 2>&1 || true
+doctor_python="${SCRIPT_DIR}/.runtime/venv/bin/python"
+if [[ ! -x "${doctor_python}" ]]; then
+    doctor_python=python3
+fi
+"${doctor_python}" "${SCRIPT_DIR}/openzero_doctor.py" --repair-runtime --quiet >/dev/null 2>&1 || true
 
 # System installs are owned exclusively by systemd. Portable installs use PM2,
 # but both paths launch the same bounded services and never run duplicates.
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet openzero-vision.service; then
+systemd_owns_unit() {
+    command -v systemctl >/dev/null 2>&1 &&
+        [[ "$(systemctl show -p LoadState --value "$1" 2>/dev/null || true)" == "loaded" ]]
+}
+if systemd_owns_unit openzero-vision.service; then
     SYSTEMD_VISION=true
     echo "OpenZero browser operator is managed by systemd."
+    systemctl is-active --quiet openzero-vision.service ||
+        echo "Browser operator is not active. Check systemctl status openzero-vision.service." >&2
 else
     SYSTEMD_VISION=false
 fi
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet openzero-brain.service; then
+if systemd_owns_unit openzero-brain.service; then
     SYSTEMD_BRAIN=true
     echo "OpenZero brain is managed by systemd."
+    systemctl is-active --quiet openzero-brain.service ||
+        echo "Panel is not active. Check systemctl status openzero-brain.service." >&2
 else
     SYSTEMD_BRAIN=false
 fi

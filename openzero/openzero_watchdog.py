@@ -11,6 +11,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from brain.openzero_config import env_bool, env_int, load_env  # noqa: E402
+from brain import fit3  # noqa: E402
 
 
 LOG_PATH = os.path.join(BASE_DIR, "watchdog.log")
@@ -132,11 +133,13 @@ def main() -> None:
         config = load_env(BASE_DIR)
         local_engine = (config.get("LOCAL_ENGINE") or "ollama").strip().lower()
         if env_bool(config, "WATCHDOG_ENABLED", True):
-            if local_engine != "bitnet":
+            # The doctor checks Fit 3 directly. Its server is owned by the operator.
+            dedicated = fit3.selected(config)
+            if not dedicated and local_engine != "bitnet":
                 ensure_ollama(config)
             ensure_services()
 
-            if local_engine == "bitnet":
+            if not dedicated and local_engine == "bitnet":
                 if not bitnet_runtime_ready(config):
                     maybe_run_runtime_repair(config, "bitnet runtime missing")
                 else:
@@ -145,7 +148,7 @@ def main() -> None:
                     if now - last_proactive_runtime_repair >= proactive_interval:
                         maybe_run_runtime_repair(config, "scheduled bitnet runtime sweep", force=True)
                         last_proactive_runtime_repair = now
-            else:
+            elif not dedicated:
                 if not ollama_api_ready():
                     maybe_run_runtime_repair(config, "ollama api unreachable")
                 else:

@@ -5,6 +5,7 @@
 - Use SpectraMind Q ZChip Fit 3 as the default large model with a dedicated local llama.cpp server. The large profile skips Ollama setup and automatic weight downloads.
 - Check the GGUF byte count, header and digest before launch. Check the loopback alias before sending a prompt. Preserve native text roles on the chat API.
 - Report an offline large model in the panel and doctor without silently swapping engines. Updates preserve existing pins, including small models.
+- Avoid starting Ollama for Fit 3 on service startup. Runtime repair now needs an explicit opt-in to download fallback models. A standard fresh install still downloads Ministral unless you request `--skip-model`.
 - Run a separate ZMath Code signed V14 interoperability check with 1,024 simulated products.
 
 ## 7.3.1 - 2026-10-23

@@ -67,7 +67,7 @@ fi
 sudo tee /etc/systemd/system/openzero-brain.service >/dev/null <<SERVICE
 [Unit]
 Description=OpenZero Gunicorn application
-Wants=network-online.target ollama.service
+Wants=network-online.target
 After=network-online.target ollama.service
 RequiresMountsFor=${INSTALL_DIR}/models
 

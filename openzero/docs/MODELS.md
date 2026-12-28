@@ -21,12 +21,12 @@ and hashes identify the exact validated files.
 Review and verify the pinned GitHub installer:
 
 ```bash
-curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
-curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
-sha256sum -c install.sh.sha256
-less install.sh
-bash install.sh
+curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
+curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+sha256sum -c install.sh.sha256 && less install.sh
 ```
+
+After successful verification and review, run `bash install.sh`. For a large node, append `--large` and follow the [Fit 3 guide](FIT3.md).
 
 The installer pulls the verified Ministral Q5 runtime through Ollama and selects
 it as both `ACTIVE_MODEL` and `NODE_RECOMMENDED_MODEL`. If the verified default

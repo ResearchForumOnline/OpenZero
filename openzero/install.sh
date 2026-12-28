@@ -54,6 +54,11 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+if [[ -f "${INSTALL_DIR}/.env" ]] && grep -Eq '^ACTIVE_MODEL=.+$' "${INSTALL_DIR}/.env"; then
+    # Direct upgrades and update.sh must both leave a saved model alone.
+    SKIP_MODEL="true"
+fi
+
 if [[ "${OPENZERO_DEFAULT_MODEL}" == "spectramind-q" ]]; then
     if [[ "${ENABLE_BITNET}" == "true" ]]; then
         echo "Choose either --large or --bitnet." >&2
@@ -75,11 +80,17 @@ ensure_linux_packages() {
     if [ -f /etc/debian_version ]; then
         sudo apt-get update
         sudo apt-get install -y curl wget unzip git cmake build-essential python3 python3-venv python3-pip nodejs ffmpeg net-tools tmux
+        if ! command -v npm >/dev/null 2>&1; then
+            sudo apt-get install -y npm
+        fi
         if [ "${MODE}" = "desktop" ]; then
             sudo apt-get install -y xdg-utils
         fi
     elif [ -f /etc/redhat-release ]; then
         sudo yum install -y curl wget unzip git cmake gcc gcc-c++ make python3 python3-pip nodejs ffmpeg net-tools tmux
+        if ! command -v npm >/dev/null 2>&1; then
+            sudo yum install -y npm
+        fi
     else
         echo -e "${GOLD}Unsupported distro auto-package path. Continuing with existing tools.${NC}"
     fi
@@ -385,6 +396,7 @@ defaults = {
     "VOICEBOX_FALLBACK_PIPER": "true",
     "VOICEBOX_TIMEOUT_SECONDS": "180",
     "OLLAMA_AUTO_REPAIR_ENABLED": "true",
+    "OPENZERO_REPAIR_PULL_MODELS": "false",
     "OLLAMA_AUTO_REPAIR_INTERVAL_MINUTES": "30",
     "OLLAMA_AUTO_UPDATE_INTERVAL_HOURS": "72",
     "BITNET_ENABLED": "false",
@@ -403,7 +415,14 @@ if env_path.exists():
     for raw in env_path.read_text(encoding="utf-8").splitlines():
         if "=" in raw and not raw.startswith("#"):
             key, value = raw.split("=", 1)
-            current[key] = value
+            current[key.strip()] = value
+
+# Derive missing fields from the saved pin, even on a much older install.
+pin = current.get("ACTIVE_MODEL", "").strip()
+if pin:
+    defaults["NODE_RECOMMENDED_MODEL"] = pin
+    defaults["LOCAL_ENGINE"] = "llama.cpp" if pin == "spectramind-q" else "ollama"
+    defaults["OPENZERO_FIT3_PORT"] = "18185" if pin == "spectramind-q" else ""
 
 for key, value in defaults.items():
     current.setdefault(key, value)
@@ -439,8 +458,8 @@ PY
 install_services() {
     cd "${INSTALL_DIR}"
     chmod +x ignite.sh run_brain.sh janitor.sh openzero-kali.sh setup_service.sh update.sh install_bitnet.sh install-tab-pilot.sh
-    python3 openzero_doctor.py --json >/dev/null || true
-    python3 openzero_doctor.py --repair-runtime --quiet >/dev/null || true
+    .runtime/venv/bin/python openzero_doctor.py --json >/dev/null || true
+    .runtime/venv/bin/python openzero_doctor.py --repair-runtime --quiet >/dev/null || true
     ./setup_service.sh "${MODE}"
 }
 
@@ -487,7 +506,10 @@ if [[ "${ENABLE_TAB_PILOT}" != "false" ]] && \
     fi
 fi
 
-echo -e "${GREEN}>>> OPENZERO 7.4 ONLINE${NC}"
+echo -e "${GREEN}>>> OPENZERO 7.4 INSTALLED${NC}"
+if grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${INSTALL_DIR}/.env"; then
+    echo "Fit 3 needs its own local server. Follow ${INSTALL_DIR}/docs/FIT3.md and run python3 fit3_server.py --status from the node directory."
+fi
 echo -e "${CYAN}Super Panel: http://localhost:1024${NC}"
 echo -e "${CYAN}Manual: http://localhost:1024/manual${NC}"
 echo -e "${CYAN}Brave Tab Pilot guided setup: ${TAB_PILOT_URL}${NC}"

@@ -13,6 +13,7 @@ Never commit real `.env` files.
 | `SERVER_PORT` | `1024` | Panel/API port when configured. |
 | `ACTIVE_MODEL` | `hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M` | Verified local runtime default. |
 | `LOCAL_ENGINE` | `ollama` | Local engine selector. |
+| `OPENZERO_REPAIR_PULL_MODELS` | `false` | Allow the runtime doctor to pull fallback Ollama models only when explicitly enabled. Fit 3 always requires a separate file. |
 | `OPENZERO_FIT3_PORT` | empty | Dedicated loopback llama.cpp port. A fresh `--large` install uses `18185`, `ACTIVE_MODEL=spectramind-q` and `LOCAL_ENGINE=llama.cpp`. See [Fit 3](FIT3.md). |
 | `COMP_MODE` | `local` | Fresh-node computation mode. Explicit existing cloud/hybrid choices are preserved. |
 
@@ -23,8 +24,9 @@ is an operator choice. A saved API key alone never selects a cloud route.
 
 `OLLAMA_AUTO_REPAIR_ENABLED=false` prevents automatic model-error repair jobs
 from starting. Explicit administrator repair commands remain available. A repair
-may download software or models, so disconnected installations should disable
-automatic repair after installing their prerequisites.
+can look for an installed model without downloading one. If you want the doctor
+to download fallback Ollama models, set `OPENZERO_REPAIR_PULL_MODELS=true`.
+The standard installer still downloads a model unless you pass `--skip-model` or `--large`.
 
 Run `python node_status.py` from the runtime directory for a read-only,
 network-free configuration report. The owner-authorized endpoint

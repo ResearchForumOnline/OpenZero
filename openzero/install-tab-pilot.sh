@@ -6,11 +6,12 @@ VERSION="0.3.1"
 RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0}"
 ARCHIVE_NAME="OpenZero-Tab-Pilot-v${VERSION}.zip"
 MODEL="hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M"
+MODEL_OVERRIDE="false"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dir) INSTALL_DIR="$2"; shift ;;
-        --model) MODEL="$2"; shift ;;
+        --model) MODEL="$2"; MODEL_OVERRIDE="true"; shift ;;
         *) echo "Unknown flag: $1" >&2; exit 1 ;;
     esac
     shift
@@ -19,6 +20,11 @@ done
 if [[ ! -f "${INSTALL_DIR}/brain/app.py" ]]; then
     echo "OpenZero was not found at ${INSTALL_DIR}." >&2
     exit 1
+fi
+
+if [[ "${MODEL_OVERRIDE}" == "false" && -f "${INSTALL_DIR}/.env" ]] && \
+   grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${INSTALL_DIR}/.env"; then
+    MODEL="spectramind-q"
 fi
 
 STAGE="$(mktemp -d)"

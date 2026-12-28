@@ -33,3 +33,5 @@ jobs:
         run: node --check openzero/static/peer-mesh.js
       - name: Build reviewed distribution artifacts
         run: python scripts/build_release.py
+      - name: Verify published file layout and exercise offline Linux install and migration fixtures
+        run: python scripts/check_release.py
