@@ -8,11 +8,12 @@ Never commit real `.env` files.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `OPENZERO_VERSION` | `7.3.1` | Version label. |
+| `OPENZERO_VERSION` | `7.4.0` | Version label. |
 | `OPENZERO_DOMAIN` | `http://127.0.0.1:1024` | Local panel reference; no remote service dependency. |
 | `SERVER_PORT` | `1024` | Panel/API port when configured. |
 | `ACTIVE_MODEL` | `hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M` | Verified local runtime default. |
 | `LOCAL_ENGINE` | `ollama` | Local engine selector. |
+| `OPENZERO_FIT3_PORT` | empty | Dedicated loopback llama.cpp port. A fresh `--large` install uses `18185`, `ACTIVE_MODEL=spectramind-q` and `LOCAL_ENGINE=llama.cpp`. See [Fit 3](FIT3.md). |
 | `COMP_MODE` | `local` | Fresh-node computation mode. Explicit existing cloud/hybrid choices are preserved. |
 
 Local mode keeps model requests on the local runtime. Hybrid mode uses a cloud

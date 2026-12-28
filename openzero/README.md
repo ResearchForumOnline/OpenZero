@@ -1,4 +1,6 @@
-# OpenZero 7.3
+# OpenZero 7.4
+
+For the large local profile, see [SpectraMind Q ZChip Fit 3](docs/FIT3.md). The standard install keeps the smaller Ollama runtime.
 
 This is the installable node directory. Read the [repository overview](../README.md)
 and [independence guide](docs/DECENTRALISED.md) for current installation and migration instructions.

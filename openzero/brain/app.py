@@ -47,6 +47,7 @@ from autonomous_runtime import (  # noqa: E402
 from integrity import ensure_integrity_state, integrity_status, seal_json  # noqa: E402
 from openzero_config import cpu_performance_profile, env_bool, load_env, resource_profile, save_env_value, save_env_values  # noqa: E402
 from model_routing import CLOUD_MODEL_NAMES, automatic_repair_allowed, select_model_route  # noqa: E402
+import fit3  # noqa: E402
 from node_status import independence_report  # noqa: E402
 from skills.catalog import (  # noqa: E402
     CatalogError,
@@ -100,6 +101,8 @@ OPENZERO_PERSONAL_MODEL_FILES = frozenset(
 )
 OPENZERO_BLOCKED_CUSTOM_MODEL_ALIASES = frozenset(
     {
+        "spectramind-q",
+        "spectramind-q:latest",
         "zero-qwen3-f16",
         "zero-qwen3-q5",
         "hf.co/shafire/openzero-fusion-qwen3-4b-agentic-gguf",
@@ -264,7 +267,7 @@ Available operator tool tags:
 - <browse>url</browse> for Moltbot webpage text extraction.
 - <speak>text</speak> for local Piper speech output.
 
-OpenZero 7.3 rules:
+OpenZero 7.4 rules:
 - Never mention deprecated branding.
 - Respect the Probability of Goodness threshold.
 - For greetings, casual conversation, explanations, and already-complete tasks, answer directly in plain text without a tool call.
@@ -572,6 +575,8 @@ def is_bitnet_model(model_name: str) -> bool:
 
 
 def local_engine_from(config: Dict[str, str]) -> str:
+    if fit3.selected(config):
+        return "llama.cpp"
     engine = (config.get("LOCAL_ENGINE") or "ollama").strip().lower()
     if engine == "bitnet" or is_bitnet_model(config.get("ACTIVE_MODEL", "")):
         return "bitnet"
@@ -705,6 +710,15 @@ def choose_installed_local_model(installed: set[str], profile: Dict[str, object]
 def resolve_local_model_selection(
     config: Dict[str, str], profile: Dict[str, object], include_ollama_status: bool = True
 ) -> Dict[str, object]:
+    if fit3.selected(config):
+        state = fit3.status(config)
+        return {
+            "model": fit3.MODEL, "saved_model": fit3.MODEL, "normalized_model": fit3.MODEL,
+            "status": "ready" if state["ready"] else "missing",
+            "warning": "" if state["ready"] else state["message"],
+            "installed_models": [fit3.MODEL] if state["ready"] else [],
+            "preferred_candidates": [fit3.MODEL], "ollama": {},
+        }
     if local_engine_from(config) == "bitnet":
         status = bitnet_status(config)
         raw_active = (config.get("ACTIVE_MODEL") or "").strip()
@@ -823,8 +837,9 @@ def list_ollama_models() -> list[str]:
 def visible_openzero_models(ollama_models: Optional[List[str]] = None) -> list[str]:
     installed = set(list_ollama_models() if ollama_models is None else ollama_models)
     candidates = list(OPENZERO_PERSONAL_MODEL_ALIASES)
+    candidates.extend(GEMMA4_MODEL_IDS + GEMMA_COMPAT_MODEL_IDS)
     candidates.extend(sorted(registered_custom_model_aliases(), key=str.lower))
-    return list(dict.fromkeys(alias for alias in candidates if alias in installed))
+    return list(dict.fromkeys(alias for alias in candidates if alias in installed and alias != fit3.MODEL))
 
 
 def list_local_gguf_files() -> list[str]:
@@ -1077,7 +1092,10 @@ def maybe_trigger_runtime_self_heal(reason: str) -> str:
 def apply_config_updates(updates: Dict[str, str]) -> Dict[str, str]:
     pending = dict(updates)
     active_model = pending.get("ACTIVE_MODEL")
-    if active_model and "LOCAL_ENGINE" not in pending:
+    if fit3.selected(pending):
+        pending["LOCAL_ENGINE"] = "llama.cpp"
+        pending["NODE_RECOMMENDED_MODEL"] = fit3.MODEL
+    elif active_model and "LOCAL_ENGINE" not in pending:
         normalized_model = normalize_local_model_name(active_model)
         if is_bitnet_model(normalized_model):
             pending["LOCAL_ENGINE"] = "bitnet"
@@ -1303,6 +1321,8 @@ def run_ollama_generate(
     temperature: float,
     timeout: int = 240,
 ) -> str:
+    if model == fit3.MODEL:
+        return fit3.complete(config, [{"role": "user", "content": prompt}], max_predict, temperature, timeout)
     cpu_profile = cpu_performance_profile(config)
     payload = {
         "model": model,
@@ -1534,6 +1554,8 @@ def ask_ollama_local(
     profile = resource_profile(config)
     resolution = resolve_local_model_selection(config, profile, include_ollama_status=False)
     if resolution["status"] == "missing":
+        if fit3.selected(config):
+            return "[ERROR] " + resolution["warning"]
         ollama_state = resolution.get("ollama", {})
         version_label = ollama_state.get("version") or ollama_state.get("raw") or "unknown"
         repair_note = maybe_trigger_runtime_self_heal("local brain missing")
@@ -1574,6 +1596,8 @@ def ask_ollama_local(
             )
         return reply
     except Exception as error:
+        if fit3.selected(config):
+            return f"[ERROR] {error}"
         repair_note = maybe_trigger_runtime_self_heal(str(error))
         return f"[ERROR] Local brain offline: {error}\n[SELF-HEAL] {repair_note}"
 
@@ -1691,6 +1715,8 @@ def ollama_upgrade_needed(message: str) -> bool:
 
 
 def run_ollama_pull(model_name: str, timeout: int = 5400) -> subprocess.CompletedProcess:
+    if model_name == fit3.MODEL:
+        raise ValueError(fit3.HELP)
     cli_path = ollama_cli_path() or "ollama"
     return subprocess.run(
         [cli_path, "pull", model_name],
@@ -3628,7 +3654,9 @@ def openzero_browser_plan_prompt(data: Dict[str, object]) -> str:
 def ask_ollama_browser_plan(data: Dict[str, object]) -> Dict[str, object]:
     config = dict(current_config())
     requested_model = normalize_local_model_name(str(data.get("model") or ""))
-    if requested_model:
+    if requested_model == fit3.MODEL:
+        config.update(ACTIVE_MODEL=fit3.MODEL, LOCAL_ENGINE="llama.cpp")
+    elif requested_model:
         if is_cloud_model(requested_model) or is_bitnet_model(requested_model):
             raise ValueError("Browser planning is local Ollama only.")
         if requested_model not in set(list_ollama_models()):
@@ -3638,7 +3666,7 @@ def ask_ollama_browser_plan(data: Dict[str, object]) -> Dict[str, object]:
     profile = resource_profile(config)
     resolution = resolve_local_model_selection(config, profile, include_ollama_status=False)
     if resolution["status"] == "missing":
-        raise RuntimeError("Local Ollama brain is not ready on this OpenZero node.")
+        raise RuntimeError(resolution["warning"] or "Local model is not ready on this OpenZero node.")
     prompt = openzero_browser_plan_prompt(data)
     raw_reply = run_ollama_generate(
         resolution["model"],
@@ -3682,6 +3710,19 @@ def ask_ollama_openai_compatible(
 ) -> Dict[str, object]:
     config = dict(current_config())
     requested_model = normalize_local_model_name(requested_model or "")
+    if requested_model == fit3.MODEL or (not requested_model and fit3.selected(config)):
+        # Preserve native chat roles. A failed explicit local request must not
+        # trigger Ollama repair, an implicit model swap or cloud fallback.
+        turns = []
+        for item in messages:
+            if not isinstance(item, dict) or item.get("role") not in ("user", "assistant", "system"):
+                raise ValueError("Fit 3 accepts system, user and assistant text turns.")
+            text = openzero_message_content_to_text(item.get("content"))
+            if not text.strip():
+                raise ValueError("Fit 3 requires nonempty text messages.")
+            turns.append({"role": item["role"], "content": text})
+        reply = fit3.complete(config, turns, max_tokens, temperature)
+        return {"model": fit3.MODEL, "reply": reply, "spark": {"used": False}}
     if requested_model:
         if is_cloud_model(requested_model) or is_bitnet_model(requested_model):
             raise ValueError("OpenZero /v1 API is local Ollama only. Choose an installed Ollama model.")
@@ -3866,10 +3907,16 @@ def openzero_list_models():
 
     profile = resource_profile(config)
     resolution = resolve_local_model_selection(config, profile, include_ollama_status=False)
+    available = visible_openzero_models()
+    ready = resolution["status"] == "ready" if fit3.selected(config) else fit3.status(config)["ready"]
+    if ready:
+        available.insert(0, fit3.MODEL)
+    recommended = resolution["model"] if resolution["model"] in available else next(iter(available), "")
     return jsonify(
         {
             "object": "list",
-            "recommended_model": profile["recommended_model"],
+            "recommended_model": recommended,
+            "large_model": fit3.MODEL,
             "active_model": resolution["model"],
             "data": [
                 {
@@ -3878,7 +3925,7 @@ def openzero_list_models():
                     "created": 0,
                     "owned_by": "openzero-local",
                 }
-                for model in visible_openzero_models()
+                for model in available
             ],
         }
     )
@@ -3984,7 +4031,7 @@ def stats():
             "cpu": psutil.cpu_percent(),
             "ram": psutil.virtual_memory().percent,
             "mode": config.get("COMP_MODE", "hybrid").upper(),
-            "version": "7.3.1",
+            "version": "7.4.0",
             "autonomy_profile": configured_autonomy_profile(),
             "max_concurrent_workers": autonomous_worker_limit(),
             "hive": hive_label,
@@ -4082,6 +4129,7 @@ def get_config():
         "ACTIVE_MODEL_WARNING": active_model_warning,
         "ACTIVE_MODEL_STATUS": active_model_status,
         "LOCAL_ENGINE_EFFECTIVE": local_engine_from(config),
+        "FIT3_STATUS": fit3.status(config),
         "HAS_GROQ": bool(config.get("GROQ_API_KEY")),
         "HAS_SERPER": bool(config.get("SERPER_API_KEY")),
         "HAS_TELEGRAM": bool(config.get("TELEGRAM_BOT_TOKEN")),
@@ -4149,6 +4197,9 @@ def update_config_bulk():
 def get_models():
     installed_models = list_ollama_models()
     models = visible_openzero_models(installed_models)
+    fit3_state = fit3.status(current_config())
+    if fit3_state["ready"]:
+        models.insert(0, fit3.MODEL)
     gguf_files = list_openzero_personal_gguf_files()
     custom_models = custom_model_inventory(installed_models)
     profile = resource_profile(current_config())
@@ -4157,6 +4208,7 @@ def get_models():
         {
             "status": "success" if (models or gguf_files or custom_models or bitnet_runtime.get("ready")) else "partial",
             "models": models,
+            "fit3": fit3_state,
             "gguf_files": gguf_files,
             "custom_models": custom_models,
             "bitnet": bitnet_runtime,
@@ -4324,6 +4376,10 @@ def ollama_upgrade():
 @app.route("/api/repair_local_brain", methods=["POST"])
 def repair_local_brain():
     config = current_config()
+    if fit3.selected(config):
+        state = fit3.status(config)
+        return jsonify({"status": "success" if state["ready"] else "error", "message": state["message"],
+                        "model": fit3.MODEL}), 200 if state["ready"] else 409
     profile = resource_profile(config)
     upgrade = upgrade_ollama_runtime()
     installed = set(list_ollama_models())

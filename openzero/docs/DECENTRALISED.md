@@ -51,7 +51,7 @@ node, and private chats are not automatically shared.
 ## Upgrade existing installations
 
 The 7.3 installer preserves `.env` values and backs up replaced managed source
-files. Version metadata moves to 7.3.1. Only exact retired owner defaults are
+files. Version metadata moves to 7.4.0. Only exact retired owner defaults are
 cleared: the old owner Hive URL disables that obsolete route, the old domain
 becomes loopback, and the old Tab Pilot setup URL becomes its GitHub guide.
 Custom node addresses, model selections outside known former defaults, provider
@@ -63,7 +63,7 @@ delete user-owned endpoints just because an owner service was retired.
 
 ## Distribution and mirrors
 
-The v7.3.1 installer downloads its runtime and Tab Pilot assets from a pinned
+The v7.4.0 installer downloads its runtime and Tab Pilot assets from a pinned
 GitHub release and verifies SHA-256 checksums. The updater downloads the latest
 installer/checksum pair. GitHub hosts release files; it does not coordinate
 model calls or local knowledge.

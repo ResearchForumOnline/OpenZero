@@ -19,6 +19,7 @@ if os.path.join(BASE_DIR, "brain") not in sys.path:
 
 from brain.integrity import ensure_integrity_state, integrity_status, protected_paths  # noqa: E402
 from brain.openzero_config import DEFAULTS, env_bool, env_int, load_env, resource_profile, save_env_values  # noqa: E402
+from brain import fit3  # noqa: E402
 
 
 RUNTIME_STATE_PATH = os.path.join(BASE_DIR, "security", "runtime_state.json")
@@ -67,7 +68,7 @@ def runtime_candidates(env: Dict[str, str]) -> List[str]:
     result = []
     for candidate in ordered:
         normalized = normalize_local_model(candidate)
-        if normalized and normalized not in result:
+        if normalized and normalized != fit3.MODEL and normalized not in result:
             result.append(normalized)
     return result
 
@@ -239,6 +240,8 @@ def upgrade_ollama_runtime() -> List[Dict[str, str]]:
 
 
 def pull_model(model_name: str, timeout: int = 7200) -> Dict[str, object]:
+    if model_name == fit3.MODEL:
+        return {"ok": False, "output": fit3.HELP}
     cli_path = ollama_cli_path()
     if not cli_path:
         return {"ok": False, "output": "Ollama CLI not found."}
@@ -254,8 +257,19 @@ def pull_model(model_name: str, timeout: int = 7200) -> Dict[str, object]:
     return {"ok": result.returncode == 0, "output": output}
 
 
+def fit3_report(env):
+    status = fit3.status(env)
+    return {"saved_model": fit3.MODEL, "effective_model": fit3.MODEL, "recommended_model": fit3.MODEL,
+            "installed_models": [fit3.MODEL] if status["ready"] else [],
+            "api_reachable": status["ready"], "api_error": "" if status["ready"] else status["message"],
+            "status": "healthy" if status["ready"] else "degraded", "logs": [],
+            "did_upgrade_ollama": False, "env_model": fit3.MODEL, "engine": "llama.cpp"}
+
+
 def repair_runtime(auto_update: bool = True) -> Dict[str, object]:
     env = load_env(BASE_DIR)
+    if fit3.selected(env):
+        return fit3_report(env)
     profile = resource_profile(env)
     saved_model = normalize_local_model(env.get("ACTIVE_MODEL", ""))
     candidates = runtime_candidates(env)
@@ -323,8 +337,8 @@ def repair_runtime(auto_update: bool = True) -> Dict[str, object]:
         "NODE_RECOMMENDED_MODEL": profile["recommended_model"],
     }
 
-    manage_active_model = not model_is_probably_cloud(saved_model) or model_is_localish(saved_model) or not saved_model
-    if target_model and manage_active_model and saved_model != target_model:
+    # A transient outage cannot turn an installed fallback into the new pin.
+    if target_model and not saved_model:
         updates["ACTIVE_MODEL"] = target_model
 
     env_after = save_env_values(BASE_DIR, {**env, **updates}) if updates else env
@@ -397,7 +411,7 @@ def doctor_report(run_runtime_repair: bool = False) -> Dict[str, object]:
     permissions = ensure_permissions()
     integrity = ensure_integrity_state(BASE_DIR)
     status = integrity_status(BASE_DIR)
-    runtime = repair_runtime(auto_update=True) if run_runtime_repair else {
+    runtime = fit3_report(env_state) if fit3.selected(env_state) else repair_runtime(auto_update=True) if run_runtime_repair else {
         "saved_model": normalize_local_model(env_state.get("ACTIVE_MODEL", "")),
         "recommended_model": resource_profile(env_state)["recommended_model"],
         "installed_models": [env_state.get("BITNET_MODEL_ALIAS", BITNET_DEFAULT_ALIAS)] if bitnet_selected(env_state) and bitnet_status(env_state)["ready"] else list_ollama_models(),

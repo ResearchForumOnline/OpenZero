@@ -13,6 +13,7 @@ from colorama import Fore, Style, init
 
 from brain.openzero_config import env_bool, load_env, resource_profile, save_env_value, save_env_values
 from brain.model_routing import cloud_model_for, select_model_route
+from brain import fit3
 from brain.voice_stack import VoiceStack
 from brain.integrity import ensure_integrity_state, integrity_status, seal_json
 import hivemind.bridge as hive
@@ -149,6 +150,11 @@ def brain_groq(prompt: str) -> str:
 
 def brain_local(prompt: str) -> str:
     config = get_config()
+    if fit3.selected(config):
+        try:
+            return fit3.complete(config, [{"role": "user", "content": build_prompt(prompt)}])
+        except (ValueError, RuntimeError) as error:
+            return f"Fit 3 unavailable. {error}"
     profile = resource_profile(config)
     payload = {
         "model": config.get("ACTIVE_MODEL", profile["recommended_model"]),

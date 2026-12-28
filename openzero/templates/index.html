@@ -136,7 +136,7 @@
             .log-panel { height: 120px; }
         }
     </style>
-    <link rel="stylesheet" href="/static/workspace.css?v=7.3.1">
+    <link rel="stylesheet" href="/static/workspace.css?v=7.4.0">
 </head>
 <body>
 
@@ -339,12 +339,26 @@
                     <div class="featured-model-card">
                         <div class="featured-model-top">
                             <div>
+                                <h4>SPECTRAMIND Q ZCHIP · FIT 3</h4>
+                                <div class="featured-model-meta"><code>spectramind-q</code> · llama.cpp · 30.13 GB</div>
+                            </div>
+                            <span class="featured-model-badge">LARGE DEFAULT</span>
+                        </div>
+                        <p id="fit3-state" role="status">Optional local model. OpenZero never downloads these weights automatically.</p>
+                        <div class="featured-model-actions">
+                            <button type="button" id="fit3-select" disabled>Choose Fit 3</button>
+                            <a href="https://github.com/ResearchForumOnline/OpenZero/blob/main/openzero/docs/FIT3.md" target="_blank" rel="noopener noreferrer">LOCAL SETUP ↗</a>
+                        </div>
+                    </div>
+                    <div class="featured-model-card">
+                        <div class="featured-model-top">
+                            <div>
                                 <h4>OPENZERO MINISTRAL 8B RUNTIME AGENT</h4>
-                                <div class="featured-model-meta"><code>hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M</code> · VERIFIED DEFAULT · 5.64 GiB</div>
+                                <div class="featured-model-meta"><code>hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M</code> · STANDARD · 5.64 GiB</div>
                             </div>
                             <span class="featured-model-badge">DEFAULT</span>
                         </div>
-                        <p>The verified OpenZero and Tab Pilot runtime default. The normal installer pulls it through Ollama; upstream weights are unchanged and the OpenZero behavior is supplied by its runtime template.</p>
+                        <p>The standard installer uses this smaller Ollama model. OpenZero supplies the runtime template and leaves the upstream weights unchanged.</p>
                         <div class="featured-model-actions">
                             <a href="https://huggingface.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF" target="_blank" rel="noopener noreferrer">HUGGING FACE ↗</a>
                         </div>
@@ -916,7 +930,21 @@
             if (spark.message) {
                 setHealthNote('spark-health-note', spark.message, spark.ready ? '' : (spark.mode === 'off' ? '' : 'warn'));
             }
-            if (engine === 'bitnet') {
+            const fit = cfg?.FIT3_STATUS || {};
+            const fitButton = document.getElementById('fit3-select');
+            const modelSelect = document.getElementById('cfg_model');
+            const canChooseFit = fit.ready && Array.from(modelSelect.options).some(o => o.value === 'spectramind-q');
+            fitButton.disabled = !canChooseFit;
+            document.getElementById('fit3-state').textContent = fit.message || 'See local setup. No automatic download.';
+            fitButton.onclick = () => {
+                modelSelect.value = 'spectramind-q';
+                modelSelect.focus();
+                document.getElementById('fit3-state').textContent = 'Selected. Save settings to apply Fit 3 to local chat.';
+            };
+            if (engine === 'llama.cpp') {
+                setHealthNote('ollama-health-note', fit.ready ? 'Fit 3 is available on local llama.cpp.' : 'Start the configured Fit 3 server or choose another installed model.', fit.ready ? '' : 'warn');
+                setHealthNote('bitnet-health-note', '');
+            } else if (engine === 'bitnet') {
                 const bitnetText = bitnet.ready
                     ? `BitNet runtime: <code>${bitnet.model_alias || 'bitnet-b1.58-2b-4t'}</code> // Microsoft 1-bit lane ready.`
                     : `BitNet runtime selected but not ready yet. Install or repair the optional 1-bit add-on before expecting local BitNet replies.`;
@@ -1288,7 +1316,7 @@
                 ollamaModels.forEach(m => {
                     const opt = document.createElement('option');
                     opt.value = m;
-                    opt.innerText = `Local: ${m}`;
+                    opt.innerText = m === 'spectramind-q' ? 'Local large · SpectraMind Q ZChip Fit 3' : `Local: ${m}`;
                     select.appendChild(opt);
                 });
 
@@ -1297,6 +1325,10 @@
                 fetch('/api/config').then(r => r.json()).then(cfg => {
                     runtimeConfig = cfg;
                     const effectiveModel = cfg.ACTIVE_MODEL_EFFECTIVE || cfg.ACTIVE_MODEL;
+                    if (effectiveModel === 'spectramind-q' && !Array.from(select.options).some(opt => opt.value === effectiveModel)) {
+                        // Keep the pin while the dedicated server is down. Saving unrelated settings must not clear it.
+                        select.add(new Option('Fit 3 · server offline', effectiveModel));
+                    }
                     // Preserve cloud selections, but never resurrect deleted/stale local aliases.
                     if (cloudModels.some(model => model.val === effectiveModel) && !Array.from(select.options).some(opt => opt.value === effectiveModel)) {
                         const opt = document.createElement('option');
@@ -1566,6 +1598,8 @@
             let selectedLocalEngine = runtimeConfig.LOCAL_ENGINE_EFFECTIVE || runtimeConfig.LOCAL_ENGINE || 'ollama';
             if (isBitnetModel(selectedModel)) {
                 selectedLocalEngine = 'bitnet';
+            } else if (selectedModel === 'spectramind-q') {
+                selectedLocalEngine = 'llama.cpp';
             } else if (!selectedCloudModel) {
                 selectedLocalEngine = 'ollama';
             }
@@ -1727,7 +1761,7 @@
         setInterval(refreshVisionHealth, 30000);
         setInterval(refreshFeaturedModels, 5000);
     </script>
-    <script src="/static/workspace.js?v=7.3.1"></script>
+    <script src="/static/workspace.js?v=7.4.0"></script>
 <script src="/static/peer-mesh.js"></script>
 </body>
 </html>

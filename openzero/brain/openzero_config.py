@@ -6,7 +6,7 @@ RETIRED_PLAINTEXT_KEYS = {"SUDO_PASS"}
 
 
 DEFAULTS: Dict[str, str] = {
-    "OPENZERO_VERSION": "7.3.1",
+    "OPENZERO_VERSION": "7.4.0",
     "OPENZERO_DOMAIN": "",
     "OPENZERO_HIVE_URL": "",
     "OPENZERO_HIVE_MODE": "local",
@@ -43,6 +43,7 @@ DEFAULTS: Dict[str, str] = {
     "OPENZERO_SPARK_SHOW_TRACE": "false",
     "BITNET_THREADS": "0",
     "ACTIVE_MODEL": "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M",
+    "OPENZERO_FIT3_PORT": "",
     "LOCAL_ENGINE": "ollama",
     "COMP_MODE": "local",
     "VISION_ENABLED": "true",
@@ -113,6 +114,7 @@ def env_path_for(base_dir: str) -> str:
 
 def load_env(base_dir: str) -> Dict[str, str]:
     env = dict(DEFAULTS)
+    pinned_model = False
     env_path = env_path_for(base_dir)
     if os.path.exists(env_path):
         with open(env_path, "r", encoding="utf-8") as handle:
@@ -125,6 +127,8 @@ def load_env(base_dir: str) -> Dict[str, str]:
                 if key in RETIRED_PLAINTEXT_KEYS:
                     continue
                 env[key] = value.strip()
+                if key == "ACTIVE_MODEL":
+                    pinned_model = bool(env[key])
     # Retire the vendor coordinator without replacing operator-owned endpoints.
     retired = {"https://openzero.talktoai.org/api/hive", "http://openzero.talktoai.org/api/hive"}
     if env.get("OPENZERO_HIVE_URL", "").rstrip("/") in retired:
@@ -138,6 +142,11 @@ def load_env(base_dir: str) -> Dict[str, str]:
     if env.get("OPENZERO_DOMAIN", "").rstrip("/") in {"https://openzero.talktoai.org", "http://openzero.talktoai.org"}:
         env["OPENZERO_DOMAIN"] = ""
     profile = resource_profile(env)
+    if (not pinned_model and profile["node_tier"] == "heavy" and env.get("OPENZERO_FIT3_PORT")
+            and env.get("LOCAL_ENGINE") != "bitnet" and env.get("COMP_MODE") != "cloud"):
+        env["ACTIVE_MODEL"] = profile["large_model"]
+        env["NODE_RECOMMENDED_MODEL"] = profile["large_model"]
+        env["LOCAL_ENGINE"] = "llama.cpp"
     env.setdefault("NODE_RAM_GB", str(profile["ram_gb"]))
     env.setdefault("NODE_CONTEXT_WINDOW", str(profile["context_window"]))
     env.setdefault("NODE_RECOMMENDED_MODEL", profile["recommended_model"])
@@ -267,15 +276,18 @@ def resource_profile(env: Dict[str, str]) -> Dict[str, object]:
         context_window = 12288
         node_tier = "baseline"
     else:
-        recommended_model = "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M"
+        recommended_model = "spectramind-q"
         context_window = 16384
         node_tier = "heavy"
 
     active_model = env.get("ACTIVE_MODEL") or recommended_model
+    if active_model == "spectramind-q":
+        context_window = 8192
     return {
         "ram_gb": ram_gb,
         "recommended_model": recommended_model,
         "active_model": active_model,
+        "large_model": "spectramind-q",
         "context_window": context_window,
         "node_tier": node_tier,
     }

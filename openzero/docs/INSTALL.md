@@ -2,7 +2,9 @@
 
 This guide covers the normal OpenZero install path, update path, optional CPU/model features, and where to go after the first boot.
 
-OpenZero 7.3 runs without an owner backend or main node. Desktop installs can
+For a new large local node, append `--large` to the verified installer command below. This skips automatic model downloads. Follow [the Fit 3 guide](FIT3.md) to start the local server. For an existing node, activate Fit 3 explicitly after checking its server.
+
+OpenZero 7.4 runs without an owner backend or main node. Desktop installs can
 install Brave from its official installer and prepare a verified Tab Pilot ZIP.
 The browser still requires explicit Load unpacked approval. Headless server
 installs do not add a desktop browser unless you pass `--brave`; use
@@ -33,8 +35,8 @@ Useful baseline:
 ## Fresh Install
 
 ```bash
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/install.sh -o install.sh
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/install.sh.sha256 -o install.sh.sha256
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
 sha256sum -c install.sh.sha256
 less install.sh
 bash install.sh

@@ -44,6 +44,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 ENV_FILE="${INSTALL_DIR}/.env"
+if [[ -f "${ENV_FILE}" ]] && grep -Eq '^ACTIVE_MODEL=.+$' "${ENV_FILE}"; then
+    # Updating the software should not fetch an unrelated default model.
+    SKIP_MODEL="true"
+fi
 if [[ "${ENABLE_BITNET}" != "true" && -f "${ENV_FILE}" ]]; then
     if grep -Eq '^(LOCAL_ENGINE=bitnet|BITNET_ENABLED=true|ACTIVE_MODEL=bitnet-b1\.58-2b-4t)$' "${ENV_FILE}"; then
         ENABLE_BITNET="true"

@@ -1,6 +1,6 @@
-# OpenZero 7.3.1 — independent, self-hosted AI nodes
+# OpenZero 7.4.0 — independent, self-hosted AI nodes
 
-[Static project home](https://researchforumonline.github.io/OpenZero/) · [Download 7.3.1](https://github.com/ResearchForumOnline/OpenZero/releases/tag/v7.3.1) · [Preserved ZMath app](https://researchforumonline.github.io/ZMath/)
+[Static project home](https://researchforumonline.github.io/OpenZero/) · [Download 7.4.0](https://github.com/ResearchForumOnline/OpenZero/releases/tag/v7.4.0) · [Preserved ZMath app](https://researchforumonline.github.io/ZMath/)
 
 The project home is free static hosting. It is not an inference server or a required node; your runtime operates independently after setup.
 
@@ -20,7 +20,13 @@ main node, or company-hosted database.**
 
 [Historical custom model archive mirror](models/archive-mirror-20261023/README.md): the exact Gemma and Qwen ZIPs have pinned source/model hashes, preserved OpenZero Community Source license terms, base-model notices, and a Python helper that reconstructs and verifies archives without extracting or executing them. These historical weights were trained on the earlier 2033-row mixture; they have not been retrained on the separately reviewed 1921-row dataset subset. Read the model card for provenance and privacy-review limits.
 
-## What changes in 7.3
+## Large local model in 7.4
+
+**SpectraMind Q ZChip · Fit 3** is the default for new large local nodes. Use `--large` with the verified installer, then follow the [Fit 3 server guide](openzero/docs/FIT3.md). The model is a separate 30.13 GB file. The installer never downloads it. The standard install keeps the smaller Ministral model and upgrades preserve saved choices.
+
+The panel and API check the exact local alias `spectramind-q` before offering it. If the server stops, the node reports the problem and keeps the saved selection. The [ZMath diagnostic](openzero/examples/zchip_check.zm) tests signed V14 conversions and 1,024 simulated products independently of model inference.
+
+## Earlier changes in 7.3
 
 The 23 October source update fixes CLI model-family names accidentally choosing
 cloud routing, makes fresh installs choose local computation, and makes
@@ -50,7 +56,7 @@ loading the local panel no longer depends on a third-party CDN.
 
 | Capability | Local implementation |
 | --- | --- |
-| Chat and models | Ollama routing, Ministral 8B runtime-template default, Gemma fallback, CPU profiles |
+| Chat and models | Large local Fit 3 via llama.cpp, standard Ministral 8B via Ollama, Gemma fallback, CPU profiles |
 | Coding and tools | Files, bounded commands, archives, web reading, configured search, SSH tools |
 | Durable runs | Checkpoints, budgets, stop/revoke, restart recovery, exact-action confirmations |
 | API | Local OpenAI-compatible `/v1/chat/completions` with hashed machine keys |
@@ -72,8 +78,8 @@ On a Linux machine you administer, review the script before running:
 
 ```bash
 mkdir -p openzero-bootstrap && cd openzero-bootstrap
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/install.sh -o install.sh
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/install.sh.sha256 -o install.sh.sha256
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256
 sha256sum -c install.sh.sha256
 less install.sh
 bash install.sh --desktop
@@ -83,7 +89,7 @@ For a headless node use `--server --no-tab-pilot`; `--skip-model` avoids the
 large default-model download. The runtime archive is separately verified before
 unpacking. A checksum detects corrupt/mismatched assets; it is not a detached
 publisher signature. The default runtime and extension assets are pinned to
-v7.3.1 so newer release assets cannot silently change this installer.
+v7.4.0 so newer release assets cannot silently change this installer.
 
 Open the panel at **http://localhost:1024**. Keep it on loopback, or access your
 own remote node through an SSH tunnel/VPN. Never put private tokens into GitHub.
@@ -107,8 +113,8 @@ environment, install `openzero/requirements.txt`, and run `openzero/run_brain.sh
 ## Browser extension
 
 [Tab Pilot source and setup](browser-extension/README.md) ·
-[Verified ZIP](https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/OpenZero-Tab-Pilot-v0.3.1.zip) ·
-[ZIP checksum](https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1/OpenZero-Tab-Pilot-v0.3.1.zip.sha256) ·
+[Verified ZIP](https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/OpenZero-Tab-Pilot-v0.3.1.zip) ·
+[ZIP checksum](https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/OpenZero-Tab-Pilot-v0.3.1.zip.sha256) ·
 [Windows helper](openzero/install-tab-pilot.ps1) ·
 [Linux helper](openzero/install-tab-pilot.sh)
 
@@ -120,7 +126,7 @@ administrator before moving to the unpacked package.
 
 ## Models and research
 
-The default is
+The standard Ollama choice is
 [OpenZero Ministral3 8B Runtime Agent](https://huggingface.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF)
 through Ollama as
 `hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M`.
@@ -147,7 +153,7 @@ remain separate public resources.
 ZeroThink and Matrix bridge code is optional integration code for an
 operator-owned deployment, not a requirement to use a retired public website.
 Old release notes describe historical services; current installation guidance
-is this README and the 7.3 guides.
+is this README and the 7.4 guides.
 
 ## License and privacy
 

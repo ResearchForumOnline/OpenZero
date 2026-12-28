@@ -16,7 +16,7 @@ ENABLE_BITNET="false"
 ENABLE_TAB_PILOT="auto"
 SKIP_MODEL="false"
 INSTALL_DIR="${HOME}/openzero"
-RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.3.1}"
+RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0}"
 RELEASE_URL="${RELEASE_BASE_URL}/openzero_release.zip"
 RELEASE_CHECKSUM_URL="${RELEASE_BASE_URL}/openzero_release.zip.sha256"
 TORRENT_URL="https://raw.githubusercontent.com/ResearchForumOnline/OpenZero/main/docs/downloads/ZeroMint_OS_v1.0.torrent"
@@ -41,6 +41,7 @@ while [[ $# -gt 0 ]]; do
         --no-brave) ENABLE_BRAVE="false" ;;
         --no-tab-pilot) ENABLE_TAB_PILOT="false" ;;
         --skip-model) SKIP_MODEL="true" ;;
+        --large) OPENZERO_DEFAULT_MODEL="spectramind-q"; SKIP_MODEL="true" ;;
         --dir)
             INSTALL_DIR="$2"
             shift
@@ -53,6 +54,14 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+if [[ "${OPENZERO_DEFAULT_MODEL}" == "spectramind-q" ]]; then
+    if [[ "${ENABLE_BITNET}" == "true" ]]; then
+        echo "Choose either --large or --bitnet." >&2
+        exit 1
+    fi
+    echo "Large model: SpectraMind Q ZChip Fit 3. Start a separate local server as described in docs/FIT3.md. No model download."
+fi
+
 echo -e "${GREEN}"
 echo "â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ  â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ"
 echo "   â–ˆâ–ˆâ–ˆ  â–ˆâ–ˆ      â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆ  â–ˆâ–ˆ"
@@ -60,7 +69,7 @@ echo "  â–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ�
 echo " â–ˆâ–ˆâ–ˆ    â–ˆâ–ˆ      â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆ  â–ˆâ–ˆ"
 echo "â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ"
 echo -e "${NC}"
-echo -e "${CYAN}>>> OPENZERO 7.3 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
+echo -e "${CYAN}>>> OPENZERO 7.4 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
 
 ensure_linux_packages() {
     if [ -f /etc/debian_version ]; then
@@ -174,6 +183,10 @@ install_openzero_ministral() {
 }
 
 install_ollama() {
+    if [[ "${OPENZERO_DEFAULT_MODEL}" == "spectramind-q" ]] || { [[ -f "${INSTALL_DIR}/.env" ]] && grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${INSTALL_DIR}/.env"; }; then
+        echo "Fit 3 uses a dedicated llama.cpp server. Leaving Ollama unchanged."
+        return 0
+    fi
     echo -e "${CYAN}Refreshing Ollama with the official Linux installer...${NC}"
     curl -fsSL https://ollama.com/install.sh | sh
     sudo systemctl daemon-reload || true
@@ -319,7 +332,7 @@ write_env_defaults() {
 from pathlib import Path
 
 defaults = {
-    "OPENZERO_VERSION": "7.3.1",
+    "OPENZERO_VERSION": "7.4.0",
     "OPENZERO_DOMAIN": "http://127.0.0.1:1024",
     "OPENZERO_TAB_PILOT_URL": "${TAB_PILOT_URL}",
     "OPENZERO_HIVE_URL": "",
@@ -346,7 +359,9 @@ defaults = {
     "OPENZERO_OLLAMA_KEEP_ALIVE": "10m",
     "BITNET_THREADS": "0",
     "ACTIVE_MODEL": "${OPENZERO_DEFAULT_MODEL}",
-    "LOCAL_ENGINE": "ollama",
+    "NODE_RECOMMENDED_MODEL": "${OPENZERO_DEFAULT_MODEL}",
+    "LOCAL_ENGINE": "llama.cpp" if "${OPENZERO_DEFAULT_MODEL}" == "spectramind-q" else "ollama",
+    "OPENZERO_FIT3_PORT": "18185" if "${OPENZERO_DEFAULT_MODEL}" == "spectramind-q" else "",
     "COMP_MODE": "local",
     "VISION_ENABLED": "true",
     "HIVE_MIND_ENABLED": "false",
@@ -409,26 +424,9 @@ if current.get("OPENZERO_DOMAIN", "").rstrip("/") == "https://openzero.talktoai.
 if current.get("OPENZERO_TAB_PILOT_URL", "").rstrip("/") == "https://openzero.talktoai.org/tab-pilot":
     current["OPENZERO_TAB_PILOT_URL"] = defaults["OPENZERO_TAB_PILOT_URL"]
 
-legacy_defaults = {
-    "gemma2",
-    "gemma2:2b",
-    "gemma2:9b",
-    "gemma4:e2b",
-    "gemma4:e4b",
-    "gemma3:4b",
-    "gemma3:12b",
-}
-managed_previous_defaults = legacy_defaults | {
-    "openzerogemma:latest",
-    "hf.co/shafire/OpenZero-Qwen3-1.7B-Agentic-GGUF:Q4_K_M",
-}
-if current.get("ACTIVE_MODEL", "") in managed_previous_defaults:
-    current["ACTIVE_MODEL"] = "${OPENZERO_DEFAULT_MODEL}"
-if current.get("NODE_RECOMMENDED_MODEL", "") in managed_previous_defaults:
-    current["NODE_RECOMMENDED_MODEL"] = "${OPENZERO_DEFAULT_MODEL}"
-
+# Existing model choices, including smaller Ollama models, are operator pins.
 # Version is release metadata, not a private user preference. Always migrate it.
-current["OPENZERO_VERSION"] = "7.3.1"
+current["OPENZERO_VERSION"] = "7.4.0"
 
 env_path.write_text("\n".join(f"{key}={value}" for key, value in sorted(current.items())) + "\n", encoding="utf-8")
 PY
@@ -489,7 +487,7 @@ if [[ "${ENABLE_TAB_PILOT}" != "false" ]] && \
     fi
 fi
 
-echo -e "${GREEN}>>> OPENZERO 7.3 ONLINE${NC}"
+echo -e "${GREEN}>>> OPENZERO 7.4 ONLINE${NC}"
 echo -e "${CYAN}Super Panel: http://localhost:1024${NC}"
 echo -e "${CYAN}Manual: http://localhost:1024/manual${NC}"
 echo -e "${CYAN}Brave Tab Pilot guided setup: ${TAB_PILOT_URL}${NC}"

@@ -1,0 +1,28 @@
+use zchip_signed
+
+# Signed V14 interchange fixture only. The Fit 3 GGUF is a separate format.
+fn main():
+    let xs = zeros(2)
+    let weights = zeros(2)
+    xs[0] = pack5(3)
+    xs[1] = pack5(-4)
+    weights[0] = pack_offset16(-5)
+    weights[1] = pack_offset16(2)
+    let score = zchip_dot(xs, weights)
+    assert(score == -23)
+    print("Mixed signed score", score)
+    let matched = 0
+    for i in range(32):
+        let x = i - 16
+        assert(from_offset16(to_offset16(pack5(x))) == pack5(x))
+        assert(signed_offset16(pack_offset16(x)) == x)
+        for j in range(32):
+            let w = j - 16
+            clear()
+            mac(0, pack5(x), from_offset16(pack_offset16(w)))
+            sync()
+            assert(lane(0) == x * w)
+            matched += 1
+    assert(to_offset16(0) == -1)
+    assert(from_offset16(0) == -1)
+    print("Signed V14 products verified", matched)

@@ -17,7 +17,7 @@ TAB_HELPER = (ROOT / "install-tab-pilot.sh").read_text(encoding="utf-8")
 
 
 class DecentralisedDistributionTests(unittest.TestCase):
-    def migrate(self, existing="", offline=False):
+    def migrate(self, existing="", offline=False, default="fixture-default-model"):
         # Execute only the installer's pure configuration migration, never the installer.
         if offline:
             source = (ROOT / "install_offline.sh").read_text()
@@ -26,7 +26,7 @@ class DecentralisedDistributionTests(unittest.TestCase):
         else:
             block = INSTALLER.split("    python3 - <<PY\n", 1)[1].split("\nPY\n", 1)[0]
         block = block.replace("${TAB_PILOT_URL}", "https://github.com/ResearchForumOnline/OpenZero/tree/main/browser-extension")
-        block = block.replace("${OPENZERO_DEFAULT_MODEL}", "fixture-default-model")
+        block = block.replace("${OPENZERO_DEFAULT_MODEL}", default)
         with tempfile.TemporaryDirectory() as directory:
             previous = os.getcwd()
             try:
@@ -37,6 +37,18 @@ class DecentralisedDistributionTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_large_install_keeps_existing_pins_and_sets_up_new_local_nodes(self):
+        fresh = self.migrate(default="spectramind-q")
+        self.assertEqual(fresh["ACTIVE_MODEL"], "spectramind-q")
+        self.assertEqual(fresh["LOCAL_ENGINE"], "llama.cpp")
+        self.assertEqual(fresh["OPENZERO_FIT3_PORT"], "18185")
+        for model in ("openzerogemma:latest", "gemma4:e2b", "gemma3:4b", "custom-model"):
+            pinned = self.migrate(f"ACTIVE_MODEL={model}\nLOCAL_ENGINE=ollama\n", default="spectramind-q")
+            self.assertEqual((pinned["ACTIVE_MODEL"], pinned["LOCAL_ENGINE"]), (model, "ollama"))
+        for offline in (True, False):
+            saved = self.migrate("ACTIVE_MODEL=spectramind-q\nLOCAL_ENGINE=llama.cpp\nOPENZERO_FIT3_PORT=19001\n", offline)
+            self.assertEqual((saved["ACTIVE_MODEL"], saved["OPENZERO_FIT3_PORT"]), ("spectramind-q", "19001"))
+
     def test_fresh_node_has_no_central_route(self):
         env = self.migrate()
         self.assertEqual(env["OPENZERO_DOMAIN"], "http://127.0.0.1:1024")
@@ -45,13 +57,13 @@ class DecentralisedDistributionTests(unittest.TestCase):
         self.assertEqual(env["HIVE_MIND_ENABLED"], "false")
         self.assertEqual(env["OPENZERO_HIVE_REMOTE_LOOKUP_ENABLED"], "false")
         self.assertEqual(env["COMP_MODE"], "local")
-        self.assertEqual(env["OPENZERO_VERSION"], "7.3.1")
+        self.assertEqual(env["OPENZERO_VERSION"], "7.4.0")
 
     def test_fresh_offline_node_has_no_central_route(self):
         env = self.migrate(offline=True)
         self.assertEqual(env["OPENZERO_DOMAIN"], "http://127.0.0.1:1024")
         self.assertEqual(env["OPENZERO_HIVE_URL"], "")
-        self.assertEqual(env["OPENZERO_VERSION"], "7.3.1")
+        self.assertEqual(env["OPENZERO_VERSION"], "7.4.0")
 
     def test_offline_retired_hive_migration(self):
         env = self.migrate("OPENZERO_HIVE_URL=https://openzero.talktoai.org/api/hive\nHIVE_MIND_ENABLED=true\n", offline=True)
@@ -83,7 +95,7 @@ class DecentralisedDistributionTests(unittest.TestCase):
         self.assertEqual(env["OPENZERO_HIVE_MIRRORS"], "https://my-peer.example")
 
     def test_distribution_endpoints_are_versioned_and_mirrorable(self):
-        self.assertIn("releases/download/v7.3.1", INSTALLER)
+        self.assertIn("releases/download/v7.4.0", INSTALLER)
         self.assertIn("OPENZERO_RELEASE_BASE_URL", INSTALLER)
         updater = (ROOT / "update.sh").read_text()
         self.assertIn("releases/latest/download", updater)

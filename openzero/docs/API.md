@@ -2,6 +2,8 @@
 
 OpenZero exposes local API routes for panel actions, local model calls, voice, model management, and diagnostics.
 
+In 7.4, `GET /v1/models` lists `spectramind-q` when the [Fit 3 server](FIT3.md) reports that exact ID. `large_model` identifies the large-profile default. Check the returned `data` before selecting a model. `recommended_model` reflects a usable local choice. An explicit Fit 3 chat request uses the original system, user and assistant text turns. An unavailable server returns HTTP 503 without a cloud retry or Ollama pull.
+
 ## Authentication
 
 The OpenAI-compatible API requires an OpenZero API key.

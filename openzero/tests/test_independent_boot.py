@@ -48,6 +48,32 @@ with patch.object(requests.sessions.Session,"request",blocked):
     connection=socketio.test_client(app)
     assert connection.is_connected()
     connection.disconnect()
+    from brain import app as routes
+    model="spectramind-q"
+    cfg={"ACTIVE_MODEL":model, "OPENZERO_FIT3_PORT":"18185", "LOCAL_ENGINE":"llama.cpp"}
+    state={"model":model, "ready":True, "message":"Fixture"}
+    with patch.object(routes,"current_config",return_value=cfg), \
+         patch.object(routes,"openzero_model_api_authorized",return_value=True), \
+         patch.object(routes,"openzero_api_authorized",return_value=True), \
+         patch.object(routes,"list_ollama_models",return_value=[]), \
+         patch.object(routes.fit3,"status",return_value=state), \
+         patch.object(routes.fit3,"complete",return_value="A local answer.") as reply, \
+         patch.object(routes,"maybe_trigger_runtime_self_heal",side_effect=AssertionError):
+        models=client.get("/v1/models",base_url="http://127.0.0.1").get_json()
+        assert models["recommended_model"]==models["active_model"]==model
+        assert [row["id"] for row in models["data"]]==[model]
+        turns=[{"role":"system","content":"Task"},{"role":"user","content":"Test"}]
+        response=client.post("/v1/chat/completions",base_url="http://127.0.0.1",json={"model":model,"messages":turns})
+        assert response.status_code==200 and response.get_json()["model"]==model
+        assert reply.call_args.args[1]==turns
+        state["ready"]=False
+        state["message"]="Fit 3 server offline"
+        models=client.get("/v1/models",base_url="http://127.0.0.1").get_json()
+        assert models["data"]==[] and models["recommended_model"]==""
+        assert "server offline" in routes.ask_ollama_local("Test")
+        reply.side_effect=RuntimeError("Fit 3 server offline")
+        response=client.post("/v1/chat/completions",base_url="http://127.0.0.1",json={"model":model,"messages":turns})
+        assert response.status_code==503
     from urllib.parse import urlsplit
     assert all(urlsplit(url).hostname in {"127.0.0.1","localhost","::1"} for url in attempts),attempts
 print(json.dumps({"status":"PASS","panel":200,"local_socket_asset":200,"owner_status":200,"remote_status":403,"socket_handshake":True,"external_http_attempts":0,"inference_performed":False}))

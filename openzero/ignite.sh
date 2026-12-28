@@ -26,6 +26,10 @@ wait_for_ollama() {
 }
 
 ensure_local_ollama() {
+    if [[ -f "${SCRIPT_DIR}/.env" ]] && grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${SCRIPT_DIR}/.env"; then
+        echo "Fit 3 uses a separate local llama.cpp server. Skipping the Ollama startup wait."
+        return 0
+    fi
     if wait_for_ollama; then
         return 0
     fi

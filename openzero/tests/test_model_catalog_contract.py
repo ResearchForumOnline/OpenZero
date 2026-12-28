@@ -21,15 +21,19 @@ class ModelCatalogContractTests(unittest.TestCase):
         self.assertNotIn("OPENZERO QWEN3", PANEL_SOURCE)
         self.assertNotIn("FUSION", PANEL_SOURCE.upper())
         self.assertIn("visible_openzero_models", APP_SOURCE)
-        self.assertIn("for model in visible_openzero_models()", APP_SOURCE)
+        self.assertIn("available = visible_openzero_models()", APP_SOURCE)
+        self.assertIn("for model in available", APP_SOURCE)
+        self.assertIn("available.insert(0, fit3.MODEL)", APP_SOURCE)
+        self.assertIn("SPECTRAMIND Q ZCHIP", PANEL_SOURCE)
 
-    def test_ministral_is_the_runtime_default(self):
+    def test_ministral_remains_the_standard_install_and_large_is_download_free(self):
         config = (OPENZERO_ROOT / "brain" / "openzero_config.py").read_text(encoding="utf-8")
         installer = (OPENZERO_ROOT / "install.sh").read_text(encoding="utf-8")
         model = "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M"
         self.assertIn(f'"ACTIVE_MODEL": "{model}"', config)
         self.assertIn(f'OPENZERO_DEFAULT_MODEL="{model}"', installer)
         self.assertIn('ollama pull "${OPENZERO_DEFAULT_MODEL}"', installer)
+        self.assertIn('--large) OPENZERO_DEFAULT_MODEL="spectramind-q"; SKIP_MODEL="true"', installer)
 
     def test_old_stock_install_buttons_and_resolved_local_reinsertion_are_absent(self):
         self.assertNotIn("installLocalModel('gemma4:e2b')", PANEL_SOURCE)
