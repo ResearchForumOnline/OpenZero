@@ -39,6 +39,93 @@ fn include_exchange(chars: i64, rows: i64, older_chars: i64, older_rows: i64) ->
         return 0
     return chars + newline + older_chars
 
+# Machine profile for the local model engines. Mode 0 = balanced, 1 = full,
+# 2 = quiet. An explicit positive override wins without oversubscribing.
+fn threads(cores: i64, mode: i64, requested: i64) -> i64:
+    assert(cores >= 1 and mode >= 0 and mode <= 2)
+    if requested > 0:
+        return min(cores, requested)
+    if mode == 2:
+        return min(cores, 4)
+    if mode == 0 and cores > 2:
+        return cores - 1
+    return cores
+
+fn batch_size(requested: i64) -> i64:
+    return max(64, min(4096, requested))
+
+# Avoid long CPU prefill batches on small machines. GPU-assisted servers
+# keep their original 256 / 128 defaults. Explicit thread counts are clamped.
+fn prefill_batch(cpu: i64, workers: i64) -> i64:
+    assert(cpu == 0 or cpu == 1)
+    assert(workers > 0)
+    if cpu and workers <= 2:
+        return 64
+    if cpu and workers <= 4:
+        return 128
+    return 256
+
+fn micro_batch(cpu: i64, workers: i64) -> i64:
+    return min(128, prefill_batch(cpu, workers))
+
+fn machine_tier(ram_gib: i64) -> i64:
+    if ram_gib < 12:
+        return 0
+    if ram_gib < 48:
+        return 1
+    return 2
+
+fn profile_context(tier: i64, large: i64) -> i64:
+    assert(tier >= 0 and tier <= 2)
+    if large:
+        return slot_limit()
+    return 8192 + tier * 4096
+
+fn engine_context(bitnet: i64, requested: i64, fallback: i64) -> i64:
+    if bitnet:
+        return max(1024, min(requested, 4096))
+    if requested > 0:
+        return max(2048, min(requested, 32768))
+    return fallback
+
+# Rows are role-prefixed character lengths, newest first. Positive marks
+# a user request, negative an assistant response. Only whole exchanges
+# reach an Ollama prompt. A leading orphan reply is never included.
+# Return the number of recent rows, 0 without a user, -2 if too long.
+fn dialogue_rows(rows: vec) -> i64:
+    if len(rows) > 2 * history_exchanges():
+        return -1
+    let used = 0
+    let kept = 0
+    let size = 0
+    let count = 0
+    for i in range(len(rows)):
+        let n = rows[i]
+        if n == 0:
+            return -1
+        if count > 0:
+            size += 1
+        count += 1
+        if n > 24000 or n < -24000:
+            size = 24001
+        else:
+            if n > 0:
+                size += n
+            else:
+                size -= n
+        if n > 0:
+            let next = include_exchange(used, kept, size, count)
+            if next < 0:
+                return next
+            if next == 0:
+                return kept
+            used = next
+            kept += count
+            size = 0
+            count = 0
+    return kept
+
+
 # Preserve the existing local task defaults and concise-request priority.
 fn local_budget(concise: i64, browser: i64, terminal: i64) -> i64:
     if concise:

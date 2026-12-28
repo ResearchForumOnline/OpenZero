@@ -56,6 +56,24 @@ with patch.object(requests.sessions.Session,"request",blocked):
     assert routes.local_reply_token_budget("**[moltbot browser]**", "terminal")==192
     assert routes.local_reply_token_budget("short test", "terminal")==1024
     assert routes.local_reply_token_budget("short test")==768
+    assert routes.bitnet_context_window({"BITNET_CONTEXT_WINDOW":"1e500"}) == 4096
+    # Exercise the complete Ollama request assembly with real generated
+    # policy and a synthetic CPU. No running model or API key is needed.
+    from types import SimpleNamespace
+    import sys
+    settings = {"LOCAL_ENGINE":"ollama", "ACTIVE_MODEL":"example", "OPENZERO_CPU_PROFILE":"quiet",
+                "OPENZERO_OLLAMA_NUM_BATCH":"2", "OPENZERO_OLLAMA_CONTEXT_WINDOW":"999999"}
+    with patch.dict(sys.modules, {"psutil":SimpleNamespace(cpu_count=lambda logical:12)}), \
+         patch.object(routes.requests,"post") as engine:
+        engine.return_value.status_code = 200
+        engine.return_value.json.return_value = {"response":"offline"}
+        for raw, expected in (("1", 2048), ("0", 8192), ("16384", 16384), ("1e500", 8192), ("999999", 32768)):
+            assert routes.effective_local_context_window(
+                dict(settings, OPENZERO_OLLAMA_CONTEXT_WINDOW=raw), {"context_window":8192}
+            ) == expected
+        assert routes.run_ollama_generate("example", "hello", settings, {"context_window":8192}, 2, 0.4)=="offline"
+        opts = engine.call_args.kwargs["json"]["options"]
+        assert (opts["num_ctx"],opts["num_thread"],opts["num_batch"],opts["num_predict"])==(32768,4,64,2), opts
     with patch.object(routes,"current_config",return_value=cfg), \
          patch.object(routes,"openzero_model_api_authorized",return_value=True), \
          patch.object(routes,"openzero_api_authorized",return_value=True), \
@@ -118,6 +136,10 @@ with patch.object(requests.sessions.Session,"request",blocked):
         assert result["usage"]=={"prompt_tokens":123,"completion_tokens":1,"total_tokens":124}
         long_turn=[dict(role="user",content="x"*23994)]
         assert routes.openzero_messages_to_prompt(long_turn)["prompt"]=="USER: "+"x"*23994
+        rows = [{"role": "user", "content": "big"}, {"role": "assistant", "content": "a" * 50000},
+                {"role": "user", "content": "latest"}]
+        assert routes.openzero_messages_to_prompt(rows) == {
+            "system": "", "prompt": "USER: latest", "omitted_messages": 2}
         assert routes.openzero_messages_to_prompt(turns[:-1]+long_turn)["prompt"]=="USER: "+"x"*23994
         for bad in ([dict(role="system",content="x"*8001),turns[-1]],
                     [dict(role="user",content="do not "+"x"*24000)],

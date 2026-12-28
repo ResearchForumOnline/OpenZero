@@ -34,11 +34,11 @@ Useful baseline:
 
 ## Fresh Install
 
-Use a normal Linux account with sudo access on a machine running systemd. Run the installer as that account so it owns its files and services. The installer uses sudo for system packages and service setup. The local panel listens on 127.0.0.1. The commands below target the published **v7.5.1** release. If the assets are missing or the checksum fails, stop and consult the [published releases](https://github.com/ResearchForumOnline/OpenZero/releases).
+Use a normal Linux account with sudo access on a machine running systemd. Run the installer as that account so it owns its files and services. The installer uses sudo for system packages and service setup. The local panel listens on 127.0.0.1. The commands below target the published **v7.6.0** release. If the assets are missing or the checksum fails, stop and consult the [published releases](https://github.com/ResearchForumOnline/OpenZero/releases).
 
 ```bash
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.1/install.sh -o install.sh &&
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.1/install.sh.sha256 -o install.sh.sha256 &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.6.0/install.sh -o install.sh &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.6.0/install.sh.sha256 -o install.sh.sha256 &&
 sha256sum -c install.sh.sha256 && less install.sh
 ```
 
@@ -129,4 +129,3 @@ The updater verifies the latest published installer, which selects its own versi
 ## Do Not Expose Blindly
 
 OpenZero is operator software. If you expose it to the internet, put it behind a reverse proxy, VPN, firewall, or other strong access control. Do not rely on obscurity.
-

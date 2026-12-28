@@ -28,10 +28,30 @@ def verify_model(path):
         raise ValueError("Wrong Fit 3 checksum. Choose the pinned GGUF.")
 
 
-def serve_args(server, model, port, cpu):
+def engine_plan(cpu, requested=0, cores=None):
+    if not 0 <= requested <= 2**31 - 1:
+        raise ValueError("Choose a thread count from 1 to 2147483647, or 0 for automatic.")
+    if cores is None:
+        cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+        if hasattr(os, "sched_getaffinity"):
+            try:
+                cores = min(cores, len(os.sched_getaffinity(0)))
+            except OSError:
+                pass
+    workers = fit3.zmath_call("threads", max(1, cores), 0, requested)
+    return {"threads": workers if cpu or requested else None,
+            "batch": fit3.zmath_call("prefill_batch", int(cpu), workers),
+            "micro": fit3.zmath_call("micro_batch", int(cpu), workers)}
+
+
+def serve_args(server, model, port, cpu, threads=0):
+    plan = engine_plan(cpu, threads)
     args = [str(server), "-m", str(model), "--alias", fit3.MODEL, "--host", "127.0.0.1",
             "--port", str(fit3.port(port)), "--offline", "--no-webui", "--no-slots", "--jinja",
-            "--parallel", "1", "--ctx-size", str(fit3.CONTEXT), "--no-warmup", "-b", "256", "-ub", "128"]
+            "--parallel", "1", "--ctx-size", str(fit3.CONTEXT), "--no-warmup",
+            "-b", str(plan["batch"]), "-ub", str(plan["micro"])]
+    if plan["threads"] is not None:
+        args.extend(("--threads", str(plan["threads"]), "--threads-batch", str(plan["threads"])))
     return args + (["--device", "none", "-ngl", "0"] if cpu else ["--fit", "on", "--fit-target", "1024"])
 
 
@@ -79,10 +99,20 @@ def main(argv=None):
                         help="send one synthetic arithmetic request, optionally using an external reference compiler")
     parser.add_argument("--server", type=Path, help="trusted path to llama-server b12969")
     parser.add_argument("--port", type=fit3.port, default=fit3.PORT)
+    action.add_argument("--plan", action="store_true", help="show offline launch settings without reading weights")
+    parser.add_argument("--threads", type=int, default=0, help="CPU worker limit for --plan or --serve, 0 for automatic")
     parser.add_argument("--cpu", action="store_true")
     args = parser.parse_args(argv)
     config = {"OPENZERO_FIT3_PORT": str(args.port)}
     try:
+        if args.threads and not (args.plan or args.serve):
+            parser.error("--threads requires --plan or --serve")
+        if args.plan or args.serve:
+            plan = engine_plan(args.cpu, args.threads)
+            if args.plan:
+                print(f"Threads {plan['threads'] or 'engine default'} | prompt batch {plan['batch']} "
+                      f"| microbatch {plan['micro']} | context {fit3.CONTEXT}")
+                return 0
         if args.check_v14 is not False:
             zmath_score(args.check_v14)
         elif args.probe is not False:
@@ -102,7 +132,7 @@ def main(argv=None):
                                        env=env, check=True)
                 if not re.search(r"\b(?:version:\s*|b)12969\b", check.stdout + check.stderr, re.I):
                     parser.error("Use the tested llama.cpp b12969 build.")
-                return subprocess.call(serve_args(server, model, args.port, args.cpu), env=env)
+                return subprocess.call(serve_args(server, model, args.port, args.cpu, args.threads), env=env)
         else:
             state = fit3.status(config)
             if not state["ready"]:

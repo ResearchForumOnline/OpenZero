@@ -1,5 +1,11 @@
 # Run SpectraMind Q ZChip Fit 3 locally
 
+## Check the launch settings offline
+
+Run `python fit3_server.py --plan --cpu` in the node folder. This prints the planned CPU workers, prompt batch, microbatch and context without opening a model, starting a server or changing settings. Try `--threads 2` with the same command and use that option with `--serve` if you prefer the lower limit.
+
+Automatic CPU mode leaves one logical processor free on machines with more than two available. For up to two workers the prompt batch is 64, rising to 128 for three or four, then 256. GPU-assisted mode keeps the existing engine default for CPU threads unless you request a count. This plan does not predict peak RAM or speed.
+
 OpenZero 7.5 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
 
 ## Before you start
@@ -93,7 +99,7 @@ This repeats the ZMath check and sends the local server one synthetic dot-produc
 
 Use `--probe /path/to/zmath` to keep the external reference. The node imports the generated Python module directly. It also applies the same reply ceiling to local Ollama and chooses complete exchanges for the [Ollama chat API](API.md#message-and-reply-limits). Those character limits apply only to the flattened Ollama dialogue. Fit 3 keeps its native message list.
 
-To verify the bundled module from the directory containing `fit3_server.py`, use [ZMath Code 0.1.11](https://github.com/ResearchForumOnline/ZMath-Code/releases/tag/v0.1.11) and a fresh output path. The compiler refuses to overwrite an existing file.
+To verify the bundled module from the directory containing `fit3_server.py`, use [ZMath Code 0.1.12](https://github.com/ResearchForumOnline/ZMath-Code/releases/tag/v0.1.12) and a fresh output path. The compiler refuses to overwrite an existing file.
 
 ~~~sh
 tmp=$(mktemp -d)
@@ -105,3 +111,14 @@ cmp brain/openzero_kernel.py "$tmp/openzero_kernel.py"
 After an intentional change, review the difference and copy the fresh module into `brain/openzero_kernel.py`. Ship the source and generated module together. The installed runtime needs no compiler for these decisions.
 
 After building the release from the repository root, run `python3 scripts/check_release.py --zmath /path/to/zmath` to compare a fresh compiler output with the packaged module and run the offline installation fixtures.
+
+
+## Local engine settings
+
+The same program also configures the smaller local engines. A balanced CPU profile leaves one logical core free on machines with more than two. Quiet mode caps the automatic setting at four workers. Full mode uses all reported cores. A positive thread override wins up to the machine's core count. BitNet inherits those settings unless it has its own override. Ollama batch sizes stay within 64–4,096. Invalid numeric settings such as infinity now use the existing defaults.
+
+A 12 GiB machine enters the baseline tier. A 48 GiB machine enters the heavy tier. A saved model still takes priority. A selected Fit 3 server keeps its measured slot size, independent of Ollama's context setting.
+
+The Ollama chat formatter passes signed row lengths to `dialogue_rows`, newest first. Positive rows start a user request. Negative rows belong to the assistant. It keeps whole exchanges inside 24 rows and 24,000 characters. If the current exchange alone is too long, the caller gets an error before generation starts. The Python host handles text, system messages, OS probes and calls to the model engine.
+
+Run `python3 -m unittest discover -s tests -p 'test_engine_plans.py'` from the directory containing `fit3_server.py`. The separate `test_independent_boot.py` check uses a disposable app and verifies the actual Ollama request with a fake transport. Neither test requires model weights.

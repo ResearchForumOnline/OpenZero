@@ -1,12 +1,17 @@
 import os
 from typing import Dict
 
+if __package__:
+    from .openzero_kernel import zmath_call
+else:  # The installed panel also starts brain/app.py directly.
+    from openzero_kernel import zmath_call
+
 
 RETIRED_PLAINTEXT_KEYS = {"SUDO_PASS"}
 
 
 DEFAULTS: Dict[str, str] = {
-    "OPENZERO_VERSION": "7.5.1",
+    "OPENZERO_VERSION": "7.6.0",
     "OPENZERO_DOMAIN": "",
     "OPENZERO_HIVE_URL": "",
     "OPENZERO_HIVE_MODE": "local",
@@ -218,8 +223,14 @@ def env_float(env: Dict[str, str], key: str, default: float = 0.0) -> float:
 def env_int(env: Dict[str, str], key: str, default: int = 0) -> int:
     try:
         return int(float(env.get(key, default)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
+
+
+def _bounded(value: int) -> int:
+    # The generated host transports signed 64-bit numbers only. Unbounded
+    # config text is parsed here before the kernel applies engine limits.
+    return max(-(1 << 63), min((1 << 63) - 1, value))
 
 
 def cpu_performance_profile(env: Dict[str, str]) -> Dict[str, object]:
@@ -230,31 +241,21 @@ def cpu_performance_profile(env: Dict[str, str]) -> Dict[str, object]:
     except Exception:
         cores = os.cpu_count() or 2
 
-    cores = max(1, int(cores))
+    cores = _bounded(max(1, int(cores)))
     profile = (env.get("OPENZERO_CPU_PROFILE") or "balanced").strip().lower()
-    if profile in {"max", "full", "turbo"}:
-        threads = cores
-    elif profile in {"compact", "low", "quiet"}:
-        threads = min(cores, 4)
-    else:
-        threads = max(1, cores - (1 if cores > 2 else 0))
-
-    requested_threads = env_int(env, "OPENZERO_OLLAMA_THREADS", 0)
-    if requested_threads > 0:
-        threads = min(cores, max(1, requested_threads))
-
-    bitnet_threads = env_int(env, "BITNET_THREADS", 0)
-    if bitnet_threads <= 0:
-        bitnet_threads = threads
-
-    num_batch = min(4096, max(64, env_int(env, "OPENZERO_OLLAMA_NUM_BATCH", 512)))
+    mode = {"max": 1, "full": 1, "turbo": 1, "compact": 2, "low": 2, "quiet": 2}.get(profile, 0)
+    requested = _bounded(env_int(env, "OPENZERO_OLLAMA_THREADS"))
+    threads = zmath_call("threads", cores, mode, requested)
+    bitnet = _bounded(env_int(env, "BITNET_THREADS"))
+    bitnet_threads = zmath_call("threads", cores, mode, bitnet if bitnet > 0 else requested)
+    num_batch = zmath_call("batch_size", _bounded(env_int(env, "OPENZERO_OLLAMA_NUM_BATCH", 512)))
     keep_alive = (env.get("OPENZERO_OLLAMA_KEEP_ALIVE") or "10m").strip() or "10m"
 
     return {
         "cpu_cores": cores,
         "profile": profile,
         "threads": threads,
-        "bitnet_threads": min(cores, max(1, bitnet_threads)),
+        "bitnet_threads": bitnet_threads,
         "num_batch": num_batch,
         "keep_alive": keep_alive,
     }
@@ -268,22 +269,12 @@ def resource_profile(env: Dict[str, str]) -> Dict[str, object]:
     except Exception:
         ram_gb = env_int(env, "NODE_RAM_GB", 16)
 
-    if ram_gb < 12:
-        recommended_model = "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M"
-        context_window = 8192
-        node_tier = "compact"
-    elif ram_gb < 48:
-        recommended_model = "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M"
-        context_window = 12288
-        node_tier = "baseline"
-    else:
-        recommended_model = "spectramind-q"
-        context_window = 16384
-        node_tier = "heavy"
-
+    tier = zmath_call("machine_tier", _bounded(ram_gb))
+    node_tier = ("compact", "baseline", "heavy")[tier]
+    recommended_model = ("spectramind-q" if tier == 2 else
+                         "hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M")
     active_model = env.get("ACTIVE_MODEL") or recommended_model
-    if active_model == "spectramind-q":
-        context_window = 8192
+    context_window = zmath_call("profile_context", tier, int(active_model == "spectramind-q"))
     return {
         "ram_gb": ram_gb,
         "recommended_model": recommended_model,

@@ -1,5 +1,10 @@
 # OpenZero Updates
 
+## OpenZero 7.6.0
+
+- Preview local Fit 3 CPU threads and prompt batches with `python fit3_server.py --plan --cpu` before loading any weights. Use `--threads N` to request a smaller CPU budget.
+- Keep complete local exchanges and skip incomplete older replies. ZMath now plans engine threads, memory tiers, context and prompt batches, using the checked-in Python runtime.
+
 ## OpenZero 7.5.1
 
 For long local chats, the Ollama prompt keeps complete recent exchanges and the full system instructions. The API reports omitted messages and respects small answer limits. See [Chat completions](API.md) for the limits.

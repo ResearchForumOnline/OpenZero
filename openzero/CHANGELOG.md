@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.6.0
+
+- Preview local Fit 3 CPU threads and prompt batches with `python fit3_server.py --plan --cpu` before loading any weights. Use `--threads N` to request a smaller CPU budget.
+- Keep complete local exchanges and skip incomplete older replies. ZMath now plans engine threads, memory tiers, context and prompt batches, using the checked-in Python runtime.
+
 ## 7.5.1
 
 - Keep system instructions and the latest request intact in local Ollama chat. When space runs low, omit whole older exchanges and report the count. If the current request itself is too large, ask for a shorter one.

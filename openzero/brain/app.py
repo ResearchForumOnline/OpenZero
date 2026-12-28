@@ -594,9 +594,10 @@ def bitnet_model_path(config: Dict[str, str]) -> str:
 
 def bitnet_context_window(config: Dict[str, str]) -> int:
     try:
-        return max(1024, min(4096, int(float(config.get("BITNET_CONTEXT_WINDOW") or 4096))))
-    except (TypeError, ValueError):
-        return 4096
+        configured = int(float(config.get("BITNET_CONTEXT_WINDOW") or 4096))
+    except (TypeError, ValueError, OverflowError):
+        configured = 4096
+    return fit3.zmath_call("engine_context", 1, max(-1, min(configured, 2**31 - 1)), 4096)
 
 
 def bitnet_status(config: Optional[Dict[str, str]] = None) -> Dict[str, object]:
@@ -633,9 +634,8 @@ def effective_local_context_window(config: Dict[str, str], profile: Dict[str, ob
         configured = int(float(config.get("OPENZERO_OLLAMA_CONTEXT_WINDOW") or 0))
     except (TypeError, ValueError, OverflowError):
         configured = 0
-    if configured > 0:
-        return max(2048, min(configured, 32768))
-    return int(profile["context_window"])
+    return fit3.zmath_call("engine_context", 0, max(-1, min(configured, 2**31 - 1)),
+                           int(profile.get("context_window", 8192)))
 
 
 def groq_model_for(config: Dict[str, str]) -> str:
@@ -3593,27 +3593,19 @@ def openzero_messages_to_prompt(messages) -> Dict[str, object]:
             dialogue_count += 1
             dialogue.append((role, text))
 
-    newest_first = []
-    exchange = []
-    used = 0
-    for role, text in reversed(dialogue):
-        exchange.append(f"{role.upper()}: {text}")
-        if role != "user":
-            continue
-        size = sum(map(len, exchange)) + len(exchange) - 1
-        used = fit3.zmath_call("include_exchange", used, len(newest_first), size, len(exchange))
-        if used < 0:
-            raise ValueError("Shorten the current exchange to 24,000 characters including role labels.")
-        if not used:
-            break
-        newest_first.extend(exchange)
-        exchange = []
-    if not newest_first:
+    # Account for the ASCII role and ": " before formatting any row.
+    # Very large prior replies can be omitted without copying their text.
+    lengths = [(len(role) + 2 + len(text)) * (1 if role == "user" else -1)
+               for role, text in reversed(dialogue)]
+    kept = fit3.zmath_call("dialogue_rows", lengths)
+    if kept < 0:
+        raise ValueError("Shorten the current exchange to 24,000 characters including role labels.")
+    if not kept:
         raise ValueError("Include a user request within the latest 24 dialogue messages.")
     return {
         "system": "\n\n".join(system_chunks),
-        "prompt": "\n".join(reversed(newest_first)),
-        "omitted_messages": dialogue_count - len(newest_first),
+        "prompt": "\n".join(f"{role.upper()}: {text}" for role, text in list(dialogue)[-kept:]),
+        "omitted_messages": dialogue_count - kept,
     }
 
 
@@ -4083,7 +4075,7 @@ def stats():
             "cpu": psutil.cpu_percent(),
             "ram": psutil.virtual_memory().percent,
             "mode": config.get("COMP_MODE", "hybrid").upper(),
-            "version": "7.5.1",
+            "version": "7.6.0",
             "autonomy_profile": configured_autonomy_profile(),
             "max_concurrent_workers": autonomous_worker_limit(),
             "hive": hive_label,
