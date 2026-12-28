@@ -1,5 +1,15 @@
 # OpenZero Updates
 
+## OpenZero 7.5.1
+
+For long local chats, the Ollama prompt keeps complete recent exchanges and the full system instructions. The API reports omitted messages and respects small answer limits. See [Chat completions](API.md) for the limits.
+
+If the skill menu failed to load after an update, this package restores the missing Voice documents. Run the following command in the extracted node folder to check all seven skills without starting a server or opening the microphone.
+
+~~~bash
+python3 -B skills/validate_catalog.py
+~~~
+
 ## OpenZero 7.5.0
 
 Run [the V14 check](FIT3.md#optional-signed-v14-check) without a compiler. The same bundled ZMath module calculates reply limits for local tasks. Fit 3 checks the space left after counting the prompt on your local server. Saved choices, loopback settings and model files stay in place during an upgrade.

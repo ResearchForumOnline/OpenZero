@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.5.1
+
+- Keep system instructions and the latest request intact in local Ollama chat. When space runs low, omit whole older exchanges and report the count. If the current request itself is too large, ask for a shorter one.
+- Keep a caller's smaller positive reply limit and return measured token use and the finish reason when available. Add uploaded text once.
+- Restore the Voice skill in packaged nodes. Check the full catalog after extracting a release and continue to exclude recordings.
+
 ## 7.5.0 - 2026-12-28
 
 - Run local reply budgets with a bundled Python module generated from ZMath Code. Fit 3 measures the prompt on the selected local server and uses the available slot before requesting one answer.

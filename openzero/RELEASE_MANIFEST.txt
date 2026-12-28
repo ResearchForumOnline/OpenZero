@@ -1,4 +1,11 @@
-OPENZERO RELEASE
+OPENZERO 7.5.1 SOURCE NOTES
+
+See CHANGELOG.md and docs/INSTALL.md for the current runtime.
+The release builder replaces this file in the ZIP with SHA-256 digests of
+the packaged files. Run scripts/check_release.py from the repository root
+after building to check the package and test an offline extraction.
+
+ARCHIVED OPENZERO RELEASE
 Version: 7.3.0
 Channel: stable
 Release date: 2026-09-30

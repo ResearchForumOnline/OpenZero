@@ -16,7 +16,7 @@ ENABLE_BITNET="false"
 ENABLE_TAB_PILOT="auto"
 SKIP_MODEL="false"
 INSTALL_DIR="${HOME}/openzero"
-RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0}"
+RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.1}"
 RELEASE_URL="${RELEASE_BASE_URL}/openzero_release.zip"
 RELEASE_CHECKSUM_URL="${RELEASE_BASE_URL}/openzero_release.zip.sha256"
 TORRENT_URL="https://raw.githubusercontent.com/ResearchForumOnline/OpenZero/main/docs/downloads/ZeroMint_OS_v1.0.torrent"
@@ -343,7 +343,7 @@ write_env_defaults() {
 from pathlib import Path
 
 defaults = {
-    "OPENZERO_VERSION": "7.5.0",
+    "OPENZERO_VERSION": "7.5.1",
     "OPENZERO_DOMAIN": "http://127.0.0.1:1024",
     "OPENZERO_TAB_PILOT_URL": "${TAB_PILOT_URL}",
     "OPENZERO_HIVE_URL": "",
@@ -445,7 +445,7 @@ if current.get("OPENZERO_TAB_PILOT_URL", "").rstrip("/") == "https://openzero.ta
 
 # Existing model choices, including smaller Ollama models, are operator pins.
 # Version is release metadata, not a private user preference. Always migrate it.
-current["OPENZERO_VERSION"] = "7.5.0"
+current["OPENZERO_VERSION"] = "7.5.1"
 
 env_path.write_text("\n".join(f"{key}={value}" for key, value in sorted(current.items())) + "\n", encoding="utf-8")
 PY

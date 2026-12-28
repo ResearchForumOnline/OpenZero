@@ -83,6 +83,50 @@ with patch.object(requests.sessions.Session,"request",blocked):
         reply.side_effect=RuntimeError("Fit 3 server offline")
         response=client.post("/v1/chat/completions",base_url="http://127.0.0.1",json={"model":model,"messages":turns})
         assert response.status_code==503
+    # Exercise the panel and /v1 formatter in the isolated node. No server or model.
+    with patch.object(routes, "get_system_prompt", return_value="System instructions"), \
+         patch.object(routes, "current_config", return_value={"ACTIVE_MODEL":"example"}), \
+         patch.object(routes, "openzero_api_authorized", return_value=True), \
+         patch.object(routes, "resolve_local_model_selection", return_value={"status":"ready","model":"example"}), \
+         patch.object(routes, "maybe_apply_zspark", return_value={}), \
+         patch.object(routes, "resource_profile", return_value={}), \
+         patch.object(routes, "effective_local_context_window", return_value=4096), \
+         patch.object(routes, "cpu_performance_profile", return_value={"threads":2,"keep_alive":"1m","num_batch":128}), \
+         patch.object(routes, "maybe_trigger_runtime_self_heal", side_effect=AssertionError), \
+         patch.object(routes.requests, "post") as generate:
+        upload="synthetic-only-" + "a"*6100 + "-end"
+        block=routes.local_prompt_block("question", context=upload)
+        assert block.count("synthetic-only-")==1 and upload in block
+        def chat(messages, **values):
+            return client.post("/v1/chat/completions",base_url="http://127.0.0.1",
+                               json=dict(messages=messages, **values))
+        turns=[dict(role="system",content="Keep the answer in Spanish.")]
+        for index in range(14):
+            turns.extend([dict(role="user",content=f"q{index}"),dict(role="assistant",content=f"a{index}")])
+        turns.append(dict(role="user",content="latest"))
+        generate.return_value.status_code=200
+        generate.return_value.json.return_value={"response":"Hola","done_reason":"length",
+                                                "prompt_eval_count":123,"eval_count":1}
+        result=chat(turns,max_completion_tokens=1).get_json()
+        sent=generate.call_args.kwargs["json"]
+        assert sent["options"]["num_predict"]==1
+        assert "Keep the answer in Spanish." in sent["prompt"]
+        assert "\nCHAT:\nUSER: q3\nASSISTANT: a3\n" in sent["prompt"]
+        assert "USER: latest\n\nOPENZERO:" in sent["prompt"]
+        assert result["openzero_omitted_messages"]==6
+        assert result["choices"][0]["finish_reason"]=="length"
+        assert result["usage"]=={"prompt_tokens":123,"completion_tokens":1,"total_tokens":124}
+        long_turn=[dict(role="user",content="x"*23994)]
+        assert routes.openzero_messages_to_prompt(long_turn)["prompt"]=="USER: "+"x"*23994
+        assert routes.openzero_messages_to_prompt(turns[:-1]+long_turn)["prompt"]=="USER: "+"x"*23994
+        for bad in ([dict(role="system",content="x"*8001),turns[-1]],
+                    [dict(role="user",content="do not "+"x"*24000)],
+                    [dict(role="assistant",content="missing request")],
+                    [dict(role="user",content=" ")], ["non-object"]):
+            assert chat(bad).status_code==400
+        for bad in (True,0,-1,1.5,"invalid"):
+            assert chat(turns,max_tokens=bad).status_code==400
+        generate.assert_called_once()
     from urllib.parse import urlsplit
     assert all(urlsplit(url).hostname in {"127.0.0.1","localhost","::1"} for url in attempts),attempts
 print(json.dumps({"status":"PASS","panel":200,"local_socket_asset":200,"owner_status":200,"remote_status":403,"socket_handshake":True,"external_http_attempts":0,"inference_performed":False}))

@@ -20,6 +20,14 @@ HOSTED_INSTALLER = DIST / "install.sh"
 HOSTED_UPDATER = DIST / "update.sh"
 FIXED_DATE = (2026, 1, 1, 0, 0, 0)
 
+# The skill catalog loads every manifest, including the public Voice skill.
+# Keep every other file under any voice directory out of the archive.
+VOICE_SKILL_FILES = frozenset({
+    "skills/voice/manifest.json",
+    "skills/voice/SKILL.md",
+    "skills/voice/references/voice-safety.md",
+})
+
 EXCLUDED_DIRS = {
     ".git",
     ".pytest_cache",
@@ -60,6 +68,8 @@ EXCLUDED_SUFFIXES = {
 
 def is_excluded(path: Path) -> bool:
     relative = path.relative_to(SOURCE)
+    if relative.as_posix() in VOICE_SKILL_FILES:
+        return False
     if any(part in EXCLUDED_DIRS for part in relative.parts[:-1]):
         return True
     if path.name in EXCLUDED_NAMES or path.name.startswith(".env."):

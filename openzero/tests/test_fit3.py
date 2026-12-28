@@ -18,11 +18,36 @@ import openzero_doctor
 import openzero_watchdog
 
 
+class OpenZeroKernelTests(unittest.TestCase):
+    def test_retains_complete_exchanges_or_rejects_the_current_one(self):
+        include = lambda *sizes: fit3.zmath_call("include_exchange", *sizes)
+        self.assertEqual(fit3.zmath_call("history_exchanges"), 12)
+        self.assertEqual(include(0, 0, 24000, 1), 24000)
+        self.assertEqual(include(0, 0, 24001, 1), -2)
+        self.assertEqual(include(0, 0, 500, 25), -2)
+        self.assertEqual(include(1500, 22, 22499, 2), 24000)
+        self.assertEqual(include(1500, 22, 22500, 2), 0)
+        self.assertEqual(include(1500, 23, 10, 2), 0)
+        for invalid in ((0, 1, 1, 1), (100, 0, 1, 1), (0, 0, 0, 1), (-1, 0, 1, 1),
+                        (0, 0, 1, -1), (100, 25, 1, 1), (24001, 1, 1, 1)):
+            self.assertEqual(include(*invalid), -1)
+        self.assertEqual(include(100, 1, 2**63-1, 1), 0)
+        self.assertEqual(include(100, 1, 1, 2**63-1), 0)
+
+    def test_shared_reply_limit_never_raises_a_small_positive_ceiling(self):
+        for requested in (1, 2, 9, 31, 32, 768, 2048, 4095, 4096, 4097, 2**63-1):
+            limit = min(requested, 4096)
+            self.assertEqual(fit3.zmath_call("reply_limit", requested), limit)
+            self.assertEqual(fit3.zmath_call("fit3_budget", 8192, 10, requested), limit)
+
+
 class Fit3Tests(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.alias = fit3.MODEL
         self.answer = "Test reply."
+        self.usage = None
+        self.finish_reason = "stop"
         self.context = 8192
         self.prompt_tokens = 12
         self.unsupported = set()
@@ -65,7 +90,8 @@ class Fit3Tests(unittest.TestCase):
                 elif self.path == "/tokenize":
                     self.respond({"tokens": [1] * test.prompt_tokens})
                 elif self.path == "/v1/chat/completions":
-                    self.respond({"model": test.alias, "choices": [{"message": {"content": test.answer}}]})
+                    self.respond({"model": test.alias, "usage": test.usage, "choices": [
+                        {"message": {"content": test.answer}, "finish_reason": test.finish_reason}]})
                 else:
                     self.send_error(400)
 
@@ -97,6 +123,18 @@ class Fit3Tests(unittest.TestCase):
             self.assertEqual(self.calls[-1][1]["max_tokens"], expected)
             self.assertEqual(self.calls[-1][1]["messages"], self.turns)
         self.assertEqual(fit3.status(self.cfg)["context_source"], "server")
+
+    def test_counts_and_truncation_come_from_the_same_request(self):
+        metrics = {}
+        self.usage = {"prompt_tokens": 11, "completion_tokens": 2}
+        self.finish_reason = "length"
+        self.assertEqual(fit3.complete(self.cfg, self.turns, 2, metrics=metrics), self.answer)
+        self.assertEqual(metrics, {"prompt": 11, "completion": 2, "reason": "length"})
+        self.assertNotIn("metrics", self.calls[-1][1])
+        self.usage = None
+        self.finish_reason = "stop"
+        fit3.complete(self.cfg, self.turns, 2, metrics=metrics)
+        self.assertEqual(metrics, {"prompt": self.prompt_tokens, "completion": None, "reason": "stop"})
 
     def test_context_and_source_are_available_without_a_prompt(self):
         self.context = 3072

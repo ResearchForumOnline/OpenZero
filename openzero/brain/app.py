@@ -1,6 +1,7 @@
 import json
 import hashlib
 import hmac
+import math
 import os
 import re
 import secrets
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 import zipfile
+from collections import deque
 from html import unescape
 from typing import Dict, List, Optional
 from urllib.parse import parse_qs, quote_plus, unquote, urlparse
@@ -135,7 +137,7 @@ SESSION_HISTORY_LOCK = threading.Lock()
 SESSION_HISTORIES: Dict[str, List[Dict[str, str]]] = {}
 LAST_SHAREABLE_EXCHANGE: Dict[str, object] = {}
 LAST_SHAREABLE_EXCHANGE_LOCK = threading.Lock()
-MAX_HISTORY = 12
+MAX_HISTORY = fit3.zmath_call("history_exchanges")
 RUNTIME_LOCK = threading.Lock()
 RUNTIME: Dict[str, object] = {}
 RUN_STATE_LOCK = threading.Lock()
@@ -1324,9 +1326,12 @@ def run_ollama_generate(
     max_predict: int,
     temperature: float,
     timeout: int = 240,
+    *,
+    metrics: Optional[dict] = None,
 ) -> str:
     if model == fit3.MODEL:
-        return fit3.complete(config, [{"role": "user", "content": prompt}], max_predict, temperature, timeout)
+        return fit3.complete(config, [{"role": "user", "content": prompt}], max_predict, temperature, timeout,
+                             metrics=metrics)
     cpu_profile = cpu_performance_profile(config)
     payload = {
         "model": model,
@@ -1338,7 +1343,7 @@ def run_ollama_generate(
             "num_ctx": effective_local_context_window(config, profile),
             "num_thread": cpu_profile["threads"],
             "num_batch": cpu_profile["num_batch"],
-            "num_predict": max(32, min(int(max_predict or 1024), 4096)),
+            "num_predict": fit3.zmath_call("reply_limit", max(0, min(int(max_predict), 2**31 - 1))),
             "temperature": max(0.0, min(float(temperature), 2.0)),
         },
     }
@@ -1347,9 +1352,13 @@ def run_ollama_generate(
         detail = response.text.strip() or response.reason or f"HTTP {response.status_code}"
         raise RuntimeError(detail)
     response.raise_for_status()
-    reply = str(response.json().get("response") or "").strip()
+    result = response.json()
+    reply = str(result.get("response") or "").strip()
     if not reply:
         raise RuntimeError("The local model returned no visible answer.")
+    if metrics is not None:
+        metrics.update(prompt=result.get("prompt_eval_count"), completion=result.get("eval_count"),
+                       reason=result.get("done_reason"))
     return reply
 
 
@@ -1457,11 +1466,12 @@ def local_prompt_block(
         for item in (history or [])[-(MAX_HISTORY * 2) :]
         if item.get("role") in {"user", "assistant"} and str(item.get("content") or "").strip()
     )
-    upload_block = f"\nUPLOADED FILE DATA:\n{context[:16000]}" if context else ""
+    # The upload is the context. Repeating its first 6,000 characters can
+    # make an otherwise valid request exceed the local model's slot.
+    upload_block = f"UPLOADED FILE DATA:\n{context[:16000]}" if context else ""
     return (
         f"{get_system_prompt(agent_mode)}\n\n"
-        f"CONTEXT:\n{context[:6000]}"
-        f"{upload_block}\n\n"
+        f"CONTEXT:\n{upload_block}\n\n"
         f"HISTORY:\n{history_block}\n\n"
         f"USER: {prompt}\nOPENZERO:"
     )
@@ -3562,29 +3572,48 @@ def openzero_message_content_to_text(content) -> str:
     return ""
 
 
-def openzero_messages_to_prompt(messages) -> Dict[str, str]:
-    if not isinstance(messages, list):
-        return {"system": "", "prompt": ""}
-
+def openzero_messages_to_prompt(messages) -> Dict[str, object]:
+    """Preserve system text and a contiguous suffix of complete Ollama exchanges."""
     system_chunks = []
-    dialogue = []
-    for item in messages[-24:]:
+    system_size = dialogue_count = 0
+    dialogue = deque(maxlen=MAX_HISTORY * 2)
+    for item in messages:
         if not isinstance(item, dict):
-            continue
+            raise ValueError("Each chat message must be an object.")
         role = str(item.get("role") or "user").strip().lower()
-        text = openzero_message_content_to_text(item.get("content"))
-        if not text.strip():
-            continue
+        text = openzero_message_content_to_text(item.get("content")).strip()
+        if not text or role not in {"system", "user", "assistant"}:
+            raise ValueError("Use nonempty system, user and assistant text messages.")
         if role == "system":
-            system_chunks.append(text.strip())
-        elif role == "assistant":
-            dialogue.append(f"ASSISTANT: {text.strip()}")
+            system_size += len(text) + (2 if system_chunks else 0)
+            if system_size > 8000:
+                raise ValueError("Shorten system messages to 8,000 characters in total.")
+            system_chunks.append(text)
         else:
-            dialogue.append(f"USER: {text.strip()}")
+            dialogue_count += 1
+            dialogue.append((role, text))
 
+    newest_first = []
+    exchange = []
+    used = 0
+    for role, text in reversed(dialogue):
+        exchange.append(f"{role.upper()}: {text}")
+        if role != "user":
+            continue
+        size = sum(map(len, exchange)) + len(exchange) - 1
+        used = fit3.zmath_call("include_exchange", used, len(newest_first), size, len(exchange))
+        if used < 0:
+            raise ValueError("Shorten the current exchange to 24,000 characters including role labels.")
+        if not used:
+            break
+        newest_first.extend(exchange)
+        exchange = []
+    if not newest_first:
+        raise ValueError("Include a user request within the latest 24 dialogue messages.")
     return {
-        "system": "\n\n".join(system_chunks)[-8000:],
-        "prompt": "\n".join(dialogue)[-24000:],
+        "system": "\n\n".join(system_chunks),
+        "prompt": "\n".join(reversed(newest_first)),
+        "omitted_messages": dialogue_count - len(newest_first),
     }
 
 
@@ -3715,6 +3744,7 @@ def ask_ollama_openai_compatible(
 ) -> Dict[str, object]:
     config = dict(current_config())
     requested_model = normalize_local_model_name(requested_model or "")
+    metrics = {}
     if requested_model == fit3.MODEL or (not requested_model and fit3.selected(config)):
         # Preserve native chat roles. A failed explicit local request must not
         # trigger Ollama repair, an implicit model swap or cloud fallback.
@@ -3726,8 +3756,9 @@ def ask_ollama_openai_compatible(
             if not text.strip():
                 raise ValueError("Fit 3 requires nonempty text messages.")
             turns.append({"role": item["role"], "content": text})
-        reply = fit3.complete(config, turns, max_tokens, temperature)
-        return {"model": fit3.MODEL, "reply": reply, "spark": {"used": False}}
+        reply = fit3.complete(config, turns, max_tokens, temperature, metrics=metrics)
+        return {"model": fit3.MODEL, "reply": reply, "spark": {"used": False}, "metrics": metrics}
+    parts = openzero_messages_to_prompt(messages)
     if requested_model:
         if is_cloud_model(requested_model) or is_bitnet_model(requested_model):
             raise ValueError("OpenZero /v1 API is local Ollama only. Choose an installed Ollama model.")
@@ -3746,9 +3777,8 @@ def ask_ollama_openai_compatible(
     if resolution["status"] == "missing":
         raise RuntimeError("Local Ollama brain is not ready on this OpenZero node.")
 
-    parts = openzero_messages_to_prompt(messages)
     system_context = parts["system"]
-    prompt = parts["prompt"] or "Hello."
+    prompt = parts["prompt"]
     final_prompt = (
         f"{get_system_prompt('chat')}\n\n"
         f"API SYSTEM CONTEXT:\n{system_context}\n\n"
@@ -3775,11 +3805,13 @@ def ask_ollama_openai_compatible(
             max_predict=max_tokens,
             temperature=temperature,
             timeout=240,
+            metrics=metrics,
         )
     except Exception as error:
         maybe_trigger_runtime_self_heal(str(error))
         raise RuntimeError(f"Local brain offline: {error}")
-    return {"model": resolution["model"], "reply": reply, "spark": spark_result.get("spark") or {}}
+    return {"model": resolution["model"], "reply": reply, "spark": spark_result.get("spark") or {},
+            "metrics": metrics, "omitted_messages": parts["omitted_messages"]}
 
 
 @app.route("/")
@@ -3965,19 +3997,27 @@ def openzero_chat_completions():
         return openzero_api_error("Unauthorized OpenZero API key.", 401, "authentication_error")
 
     data = request.json or {}
+    if not isinstance(data, dict):
+        return openzero_api_error("Expected a JSON object.", 400)
     messages = data.get("messages")
     if not isinstance(messages, list) or not messages:
         return openzero_api_error("messages must be a non-empty array.", 400)
 
     requested_model = str(data.get("model") or "").strip()
-    try:
-        max_tokens = int(data.get("max_tokens") or data.get("max_completion_tokens") or 1024)
-    except Exception:
-        max_tokens = 1024
+    limit = data.get("max_tokens")
+    if limit is None:
+        limit = data.get("max_completion_tokens")
+    if isinstance(limit, str) and re.fullmatch(r"[0-9]{1,18}", limit):
+        limit = int(limit)
+    if limit is not None and (type(limit) is not int or limit < 1):
+        return openzero_api_error("The reply token limit must be a positive integer.", 400)
+    max_tokens = 1024 if limit is None else limit
     try:
         temperature = float(data.get("temperature") if data.get("temperature") is not None else 0.6)
-    except Exception:
-        temperature = 0.6
+        if not math.isfinite(temperature):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return openzero_api_error("Temperature must be a finite number.", 400)
 
     try:
         result = ask_ollama_openai_compatible(
@@ -3993,6 +4033,12 @@ def openzero_chat_completions():
         return openzero_api_error(str(error), 503, "server_error")
 
     created = int(time.time())
+    metrics = result.get("metrics") or {}
+    def token_count(name):
+        value = metrics.get(name)
+        return value if type(value) is int and 0 <= value <= 2**31 - 1 else 0
+
+    prompt_tokens, completion_tokens = token_count("prompt"), token_count("completion")
     return jsonify(
         {
             "id": f"chatcmpl-openzero-{created}",
@@ -4003,14 +4049,15 @@ def openzero_chat_completions():
                 {
                     "index": 0,
                     "message": {"role": "assistant", "content": result["reply"]},
-                    "finish_reason": "stop",
+                    "finish_reason": "length" if metrics.get("reason") == "length" else "stop",
                 }
             ],
             "usage": {
-                "prompt_tokens": 0,
-                "completion_tokens": 0,
-                "total_tokens": 0,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
             },
+            "openzero_omitted_messages": result.get("omitted_messages", 0),
             "openzero_spark": result.get("spark") or {},
         }
     )
@@ -4036,7 +4083,7 @@ def stats():
             "cpu": psutil.cpu_percent(),
             "ram": psutil.virtual_memory().percent,
             "mode": config.get("COMP_MODE", "hybrid").upper(),
-            "version": "7.5.0",
+            "version": "7.5.1",
             "autonomy_profile": configured_autonomy_profile(),
             "max_concurrent_workers": autonomous_worker_limit(),
             "hive": hive_label,

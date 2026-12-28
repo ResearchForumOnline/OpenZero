@@ -41,6 +41,16 @@ curl http://YOUR-OPENZERO-HOST:1024/v1/chat/completions \
 
 `openzero_spark` is optional. Accepted values are `off`, `auto`, and `force`. In `auto` mode, OpenZero uses the Z-Spark draft-verify layer only when the configured small draft model is installed. The response includes an `openzero_spark` metadata object so ZeroThink or another client can see whether the path was used.
 
+### Message and reply limits
+
+Supply a positive integer in `max_tokens` or `max_completion_tokens`. The default is 1,024 and the maximum is 4,096. A request for one token stays at one token. The [Fit 3 adapter](FIT3.md) may lower the limit further to fit the measured prompt. It keeps all supplied text turns and their original roles.
+
+For local Ollama, OpenZero keeps system messages separately and builds the dialogue from the newest complete exchanges. Each exchange starts with a user message and includes any following assistant replies. The [ZMath program](../examples/openzero.zm) admits each exchange as a unit, up to 24 messages and 24,000 characters including role labels and line breaks. The first exchange that cannot fit ends the history search. The response field `openzero_omitted_messages` counts omitted dialogue messages. These are text limits. The underlying model has its own token limit.
+
+An oversized current exchange or more than 8,000 combined system characters returns HTTP 400. Shorten the request or system text and send it again. Unsupported roles and empty turns also return HTTP 400.
+
+Check `choices[0].finish_reason` for `length` when the local engine reports an output limit. `usage` contains prompt and reply token counts from the final model when available. Fit 3 can use the measured prompt size if the final response omits it. A missing count defaults to zero. These figures exclude optional Z-Spark draft generation.
+
 ## OpenAI-Compatible Models
 
 ```http

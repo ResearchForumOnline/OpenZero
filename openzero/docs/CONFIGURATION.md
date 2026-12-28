@@ -8,7 +8,7 @@ Never commit real `.env` files.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `OPENZERO_VERSION` | `7.5.0` | Version label. |
+| `OPENZERO_VERSION` | `7.5.1` | Version label. |
 | `OPENZERO_DOMAIN` | `http://127.0.0.1:1024` | Local panel reference; no remote service dependency. |
 | `SERVER_PORT` | `1024` | Panel/API port when configured. |
 | `ACTIVE_MODEL` | `hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M` | Verified local runtime default. |

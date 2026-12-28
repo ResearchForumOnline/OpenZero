@@ -30,6 +30,9 @@ def check_assets():
         assert (DIST / (name + ".sha256")).read_text(encoding="ascii").split() == [digest, name]
     assert (SOURCE / "install.sh.sha256").read_text() == (DIST / "install.sh.sha256").read_text()
     with zipfile.ZipFile(DIST / files[1]) as package:
+        voice = {name for name in package.namelist() if "voice" in Path(name).parts[:-1]}
+        assert voice == {"skills/voice/manifest.json", "skills/voice/SKILL.md",
+                         "skills/voice/references/voice-safety.md"}, "Unexpected or missing Voice skill files"
         for name in ("install.sh", "install.sh.sha256", "update.sh"):
             assert package.read(name) == (DIST / name).read_bytes(), name
         for name in ("install.sh", "install-tab-pilot.sh", "install-tab-pilot.ps1", "docs/INSTALL.md"):
@@ -103,6 +106,8 @@ def exercise(version, flags, prior, expected, extract=False, reject=False, corru
             assert settings[key] == value, key
         if extract:
             assert (target / "fit3_server.py").is_file() and (target / "docs/FIT3.md").is_file()
+            subprocess.run([sys.executable, "-B", "skills/validate_catalog.py"],
+                           cwd=target, check=True, timeout=15)
             for path in ("examples/openzero.zm", "brain/openzero_kernel.py"):
                 assert (target / path).read_bytes() == (SOURCE / path).read_bytes()
             signed = subprocess.check_output([sys.executable, "-B", "fit3_server.py", "--check-v14"],

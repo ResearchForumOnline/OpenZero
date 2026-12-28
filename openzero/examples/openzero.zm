@@ -8,13 +8,36 @@ fn slot_context(actual: i64) -> i64:
         return 0
     return min(actual, slot_limit())
 
+# Keep a small caller-supplied ceiling on either local engine.
+fn reply_limit(requested: i64) -> i64:
+    return min(4096, max(1, requested))
+
 # Reserve one spare slot. Never start a generation without room for output.
 fn fit3_budget(actual: i64, prompt: i64, requested: i64) -> i64:
     let capacity = slot_context(actual)
     if prompt < 1 or prompt >= capacity:
         return 0
-    let want = min(4096, max(1, requested))
-    return min(want, capacity - prompt - 1)
+    return min(reply_limit(requested), capacity - prompt - 1)
+
+fn history_exchanges() -> i64:
+    return 12
+
+# Ollama's flat API prompt is assembled newest exchange first. The host
+# measures complete role-labelled lines including their internal newlines.
+# Return updated character count, 0 when the next older exchange cannot fit,
+# -2 when even the current request cannot fit, or -1 for invalid inputs.
+fn include_exchange(chars: i64, rows: i64, older_chars: i64, older_rows: i64) -> i64:
+    let limit = 2 * history_exchanges()
+    if chars < 0 or chars > 24000 or rows < 0 or rows > limit:
+        return -1
+    if (chars == 0) != (rows == 0) or older_chars < 1 or older_rows < 1:
+        return -1
+    let newline = min(1, rows)
+    if older_chars > 24000 - chars - newline or older_rows > limit - rows:
+        if rows == 0:
+            return -2
+        return 0
+    return chars + newline + older_chars
 
 # Preserve the existing local task defaults and concise-request priority.
 fn local_budget(concise: i64, browser: i64, terminal: i64) -> i64:

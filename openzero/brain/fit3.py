@@ -114,7 +114,7 @@ def _prompt_tokens(config, payload, timeout):
     return count
 
 
-def complete(config, messages, max_tokens=1024, temperature=0.6, timeout=240):
+def complete(config, messages, max_tokens=1024, temperature=0.6, timeout=240, *, metrics=None):
     state = status(config)
     if not state["ready"]:
         raise RuntimeError(state["message"])
@@ -140,4 +140,9 @@ def complete(config, messages, max_tokens=1024, temperature=0.6, timeout=240):
         raise RuntimeError("Fit 3 returned an invalid chat response.") from error
     if not isinstance(text, str) or not text.strip():
         raise RuntimeError("Fit 3 returned no visible answer. Try a shorter conversation.")
+    if metrics is not None:
+        usage = result.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        metrics.update(prompt=usage.get("prompt_tokens", prompt), completion=usage.get("completion_tokens"),
+                       reason=result["choices"][0].get("finish_reason"))
     return text.strip()
