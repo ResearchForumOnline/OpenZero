@@ -1,5 +1,6 @@
 """Exercise the packaged Bash installer on local fixtures, without installing services."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import os
@@ -102,10 +103,27 @@ def exercise(version, flags, prior, expected, extract=False, reject=False, corru
             assert settings[key] == value, key
         if extract:
             assert (target / "fit3_server.py").is_file() and (target / "docs/FIT3.md").is_file()
+            for path in ("examples/openzero.zm", "brain/openzero_kernel.py"):
+                assert (target / path).read_bytes() == (SOURCE / path).read_bytes()
+            signed = subprocess.check_output([sys.executable, "-B", "fit3_server.py", "--check-v14"],
+                                             cwd=target, text=True, timeout=15)
+            assert signed.splitlines() == ["Mixed signed score -23", "Signed V14 products verified 1024"]
             assert (target / "update.sh").read_bytes() == (DIST / "update.sh").read_bytes()
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--zmath", type=Path, help="compare the module with a fresh ZMath Code 0.1.10 build")
+    args = parser.parse_args()
+    if args.zmath:
+        with tempfile.TemporaryDirectory(prefix="openzero kernel ") as directory:
+            output = Path(directory) / "openzero_kernel.py"
+            subprocess.run([str(args.zmath.resolve(strict=True)), "emit-host",
+                            "examples/openzero.zm", "-o", str(output)],
+                           cwd=SOURCE, check=True, timeout=30)
+            if output.read_text(encoding="utf-8") != (SOURCE / "brain/openzero_kernel.py").read_text(encoding="utf-8"):
+                raise SystemExit("Regenerate brain/openzero_kernel.py with ZMath Code 0.1.10.")
+            print("Bundled module matches fresh ZMath output.")
     release = check_assets()
     exercise(release, [], "", {"ACTIVE_MODEL": SMALL, "LOCAL_ENGINE": "ollama"})
     exercise(release, ["--skip-model"], "", {"ACTIVE_MODEL": SMALL})

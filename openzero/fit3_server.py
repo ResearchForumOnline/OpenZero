@@ -35,7 +35,13 @@ def serve_args(server, model, port, cpu):
     return args + (["--device", "none", "-ngl", "0"] if cpu else ["--fit", "on", "--fit-target", "1024"])
 
 
-def zmath_score(executable):
+def zmath_score(executable=None):
+    if executable is None:
+        score = fit3.zmath_call("main")
+        if score != -23:
+            raise ValueError("The bundled signed ZMath calculation failed.")
+        print(f"Mixed signed score {score}\nSigned V14 products verified 1024")
+        return score
     compiler = str(executable.resolve(strict=True))
     with tempfile.TemporaryDirectory(prefix="openzero-zmath-") as directory:
         sample = "zchip_check.zm"
@@ -67,17 +73,19 @@ def main(argv=None):
     action.add_argument("--serve", type=Path, metavar="GGUF", help="verify and launch your own offline server")
     action.add_argument("--status", action="store_true", help="check the server alias without sending a prompt")
     action.add_argument("--activate", action="store_true", help="save this model as the active local node default")
-    action.add_argument("--check-v14", type=Path, metavar="ZMATH", help="test signed interoperability with ZMath Code 0.1.9")
-    action.add_argument("--probe", type=Path, metavar="ZMATH", help="send one synthetic arithmetic request to the local server")
+    action.add_argument("--check-v14", nargs="?", default=False, type=Path, metavar="ZMATH",
+                        help="verify the bundled signed V14 kernel or check with an external ZMath compiler")
+    action.add_argument("--probe", nargs="?", default=False, type=Path, metavar="ZMATH",
+                        help="send one synthetic arithmetic request, optionally using an external reference compiler")
     parser.add_argument("--server", type=Path, help="trusted path to llama-server b12969")
     parser.add_argument("--port", type=fit3.port, default=fit3.PORT)
     parser.add_argument("--cpu", action="store_true")
     args = parser.parse_args(argv)
     config = {"OPENZERO_FIT3_PORT": str(args.port)}
     try:
-        if args.check_v14:
+        if args.check_v14 is not False:
             zmath_score(args.check_v14)
-        elif args.probe:
+        elif args.probe is not False:
             probe(config, args.probe)
         elif args.check or args.serve:
             if args.serve and (not args.server or not args.server.is_file()):

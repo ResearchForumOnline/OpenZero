@@ -136,7 +136,7 @@
             .log-panel { height: 120px; }
         }
     </style>
-    <link rel="stylesheet" href="/static/workspace.css?v=7.4.0">
+    <link rel="stylesheet" href="/static/workspace.css?v=7.5.0">
 </head>
 <body>
 
@@ -935,11 +935,15 @@
             const modelSelect = document.getElementById('cfg_model');
             const canChooseFit = fit.ready && Array.from(modelSelect.options).some(o => o.value === 'spectramind-q');
             fitButton.disabled = !canChooseFit;
-            document.getElementById('fit3-state').textContent = fit.message || 'See local setup. No automatic download.';
+            const fitBudget = fit.ready && Number.isInteger(fit.context) && fit.context > 0
+                ? ' ZMath uses a ' + fit.context.toLocaleString() + '-token context limit' +
+                  (fit.context_source === 'launcher' ? ' from the launch settings.' : ' for this local server.')
+                : '';
+            document.getElementById('fit3-state').textContent = (fit.message || 'See local setup. No automatic download.') + fitBudget;
             fitButton.onclick = () => {
                 modelSelect.value = 'spectramind-q';
                 modelSelect.focus();
-                document.getElementById('fit3-state').textContent = 'Selected. Save settings to apply Fit 3 to local chat.';
+                document.getElementById('fit3-state').textContent = 'Selected. Save settings to apply Fit 3 to local chat.' + fitBudget;
             };
             if (engine === 'llama.cpp') {
                 setHealthNote('ollama-health-note', fit.ready ? 'Fit 3 is available on local llama.cpp.' : 'Start the configured Fit 3 server or choose another installed model.', fit.ready ? '' : 'warn');
@@ -1761,7 +1765,7 @@
         setInterval(refreshVisionHealth, 30000);
         setInterval(refreshFeaturedModels, 5000);
     </script>
-    <script src="/static/workspace.js?v=7.4.0"></script>
+    <script src="/static/workspace.js?v=7.5.0"></script>
 <script src="/static/peer-mesh.js"></script>
 </body>
 </html>

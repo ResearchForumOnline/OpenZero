@@ -23,6 +23,9 @@ class Fit3Tests(unittest.TestCase):
         self.calls = []
         self.alias = fit3.MODEL
         self.answer = "Test reply."
+        self.context = 8192
+        self.prompt_tokens = 12
+        self.unsupported = set()
         self.redirect = False
         test = self
 
@@ -39,17 +42,32 @@ class Fit3Tests(unittest.TestCase):
 
             def do_GET(self):
                 test.calls.append((self.path, None))
-                if test.redirect:
+                if self.path in test.unsupported:
+                    self.send_error(404)
+                elif test.redirect:
                     self.send_response(302)
                     self.send_header("Location", "/unwanted")
                     self.end_headers()
+                elif self.path == "/props":
+                    self.respond({"default_generation_settings": {"n_ctx": test.context}})
                 else:
                     self.respond({"data": [{"id": test.alias}]})
 
             def do_POST(self):
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 test.calls.append((self.path, payload))
-                self.respond({"model": test.alias, "choices": [{"message": {"content": test.answer}}]})
+                if self.path in test.unsupported:
+                    self.send_error(404)
+                elif self.path == "/v1/chat/completions/input_tokens":
+                    self.respond({"input_tokens": test.prompt_tokens})
+                elif self.path == "/apply-template":
+                    self.respond({"prompt": "Local synthetic template"})
+                elif self.path == "/tokenize":
+                    self.respond({"tokens": [1] * test.prompt_tokens})
+                elif self.path == "/v1/chat/completions":
+                    self.respond({"model": test.alias, "choices": [{"message": {"content": test.answer}}]})
+                else:
+                    self.send_error(400)
 
         server = HTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
@@ -61,12 +79,78 @@ class Fit3Tests(unittest.TestCase):
 
     def test_preserves_roles_limits_and_model_identity(self):
         self.assertEqual(fit3.complete(self.cfg, self.turns, 100000, 0), "Test reply.")
-        self.assertEqual([c[0] for c in self.calls], ["/v1/models", "/v1/chat/completions"])
-        payload = self.calls[1][1]
+        self.assertEqual([c[0] for c in self.calls], ["/v1/models", "/props",
+                         "/v1/chat/completions/input_tokens", "/v1/chat/completions"])
+        payload = self.calls[-1][1]
+        self.assertEqual(self.calls[-2][1], {k: v for k, v in payload.items() if k != "max_tokens"})
         self.assertEqual(payload["messages"], self.turns)
         self.assertEqual(payload["model"], "spectramind-q")
         self.assertEqual((payload["max_tokens"], payload["temperature"]), (4096, 0.0))
         self.assertFalse(payload["stream"])
+
+    def test_budget_uses_measured_prompt_and_smaller_of_slot_or_launch_limit(self):
+        for size, prompt, requested, expected in (
+                (2048, 2003, 800, 44), (32768, 7811, 1024, 380), (8192, 8189, 4096, 2),
+                (4096, 1111, 37, 37), (8192, 12, 0, 1), (8192, 12, 2**80, 4096)):
+            self.context, self.prompt_tokens = size, prompt
+            fit3.complete(self.cfg, self.turns, requested)
+            self.assertEqual(self.calls[-1][1]["max_tokens"], expected)
+            self.assertEqual(self.calls[-1][1]["messages"], self.turns)
+        self.assertEqual(fit3.status(self.cfg)["context_source"], "server")
+
+    def test_context_and_source_are_available_without_a_prompt(self):
+        self.context = 3072
+        state = fit3.status(self.cfg)
+        self.assertEqual((state["context"], state["context_source"]), (3072, "server"))
+        self.assertEqual(self.calls, [("/v1/models", None), ("/props", None)])
+        panel = (ROOT / "templates/index.html").read_text(encoding="utf-8")
+        self.assertIn("fit.context.toLocaleString()", panel)
+        self.assertIn("fit.context_source", panel)
+
+    def test_invalid_or_full_prompt_cannot_start_generation(self):
+        for size, count in ((8192, 8191), (4096, 4096), (2048, 3048), (8192, True),
+                            (8192, -1), (8192, None), ("4096", 4), (0, 1)):
+            self.context, self.prompt_tokens = size, count
+            with self.assertRaises((ValueError, RuntimeError)):
+                fit3.complete(self.cfg, self.turns)
+        self.assertFalse(any(path == "/v1/chat/completions" for path, _ in self.calls))
+        self.assertFalse(any(path == "/apply-template" for path, _ in self.calls))
+
+    def test_legacy_local_server_counts_templated_prompt_without_a_retry(self):
+        self.unsupported = {"/v1/chat/completions/input_tokens", "/props"}
+        self.prompt_tokens = 8100
+        self.assertEqual(fit3.status(self.cfg)["context_source"], "launcher")
+        self.calls.clear()
+        fit3.complete(self.cfg, self.turns, 4096)
+        self.assertEqual([path for path, _ in self.calls], ["/v1/models", "/props",
+                         "/v1/chat/completions/input_tokens", "/apply-template", "/tokenize",
+                         "/v1/chat/completions"])
+        self.assertEqual(self.calls[-2][1]["content"], "Local synthetic template")
+        self.assertEqual(self.calls[-1][1]["max_tokens"], 91)
+        self.unsupported.add("/tokenize")
+        with self.assertRaisesRegex(RuntimeError, "cannot measure"):
+            fit3.complete(self.cfg, self.turns)
+        self.assertEqual(sum(path == "/v1/chat/completions" for path, _ in self.calls), 1)
+
+    def test_bundled_kernel_cli_and_probe_are_compiler_free(self):
+        with patch.object(fit3_server.subprocess, "run", side_effect=AssertionError), \
+             patch.object(fit3_server, "save_env_values", side_effect=AssertionError):
+            self.assertEqual(fit3_server.main(["--check-v14"]), 0)
+            self.assertFalse(self.calls)
+            self.answer = "-23"
+            self.assertEqual(fit3_server.main(["--probe", "--port", self.cfg["OPENZERO_FIT3_PORT"]]), 0)
+            self.assertEqual(self.calls[-1][0], "/v1/chat/completions")
+            self.assertNotIn("-23", str(self.calls[-1][1]["messages"]))
+        with patch.object(fit3_server, "zmath_score", return_value=-23) as reference:
+            fit3_server.main(["--check-v14", "compiler"])
+            reference.assert_called_once_with(Path("compiler"))
+
+    def test_bundled_signed_interchange_exhaustive(self):
+        for x in range(-16, 16):
+            for w in range(-16, 16):
+                self.assertEqual(fit3.zmath_call("product", x, w), x * w)
+        self.assertEqual(fit3.zmath_call("verify_signed"), 1024)
+        self.assertEqual(fit3.zmath_call("main"), -23)
 
     def test_invalid_or_unconfigured_endpoint_never_sends_a_prompt(self):
         for port in ("", 0, 22, -1, "http://example.invalid", "18185/path", 65536):

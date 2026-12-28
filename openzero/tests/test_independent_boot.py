@@ -51,7 +51,11 @@ with patch.object(requests.sessions.Session,"request",blocked):
     from brain import app as routes
     model="spectramind-q"
     cfg={"ACTIVE_MODEL":model, "OPENZERO_FIT3_PORT":"18185", "LOCAL_ENGINE":"llama.cpp"}
-    state={"model":model, "ready":True, "message":"Fixture"}
+    state={"model":model, "ready":True, "message":"Fixture", "context":8192}
+    assert routes.local_reply_token_budget("answer briefly **[moltbot browser]**", "terminal")==96
+    assert routes.local_reply_token_budget("**[moltbot browser]**", "terminal")==192
+    assert routes.local_reply_token_budget("short test", "terminal")==1024
+    assert routes.local_reply_token_budget("short test")==768
     with patch.object(routes,"current_config",return_value=cfg), \
          patch.object(routes,"openzero_model_api_authorized",return_value=True), \
          patch.object(routes,"openzero_api_authorized",return_value=True), \
@@ -59,6 +63,11 @@ with patch.object(requests.sessions.Session,"request",blocked):
          patch.object(routes.fit3,"status",return_value=state), \
          patch.object(routes.fit3,"complete",return_value="A local answer.") as reply, \
          patch.object(routes,"maybe_trigger_runtime_self_heal",side_effect=AssertionError):
+        profile={"context_window":32768}
+        assert routes.effective_local_context_window(dict(cfg,OPENZERO_OLLAMA_CONTEXT_WINDOW="2048"),profile)==8192
+        state["context"]=4096
+        assert routes.effective_local_context_window(cfg,profile)==4096
+        state["context"]=8192
         models=client.get("/v1/models",base_url="http://127.0.0.1").get_json()
         assert models["recommended_model"]==models["active_model"]==model
         assert [row["id"] for row in models["data"]]==[model]

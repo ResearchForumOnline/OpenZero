@@ -4,7 +4,7 @@ This guide covers the normal OpenZero install path, update path, optional CPU/mo
 
 For a new large local node, append `--large` to the verified installer command below. This skips automatic model downloads. Follow [the Fit 3 guide](FIT3.md) to start the local server. For an existing node, activate Fit 3 explicitly after checking its server.
 
-OpenZero 7.4 runs without an owner backend or main node. Desktop installs can
+OpenZero 7.5 runs without an owner backend or main node. Desktop installs can
 install Brave from its official installer and prepare a verified Tab Pilot ZIP.
 The browser still requires explicit Load unpacked approval. Headless server
 installs do not add a desktop browser unless you pass `--brave`; use
@@ -34,11 +34,11 @@ Useful baseline:
 
 ## Fresh Install
 
-Use a normal Linux account with sudo access on a machine running systemd. Run the installer as that account so it owns its files and services. The installer uses sudo for system packages and service setup. The local panel listens on 127.0.0.1. The commands below target the published **v7.4.0** release. If the assets are missing or the checksum fails, stop and consult the [published releases](https://github.com/ResearchForumOnline/OpenZero/releases).
+Use a normal Linux account with sudo access on a machine running systemd. Run the installer as that account so it owns its files and services. The installer uses sudo for system packages and service setup. The local panel listens on 127.0.0.1. The commands below target the published **v7.5.0** release. If the assets are missing or the checksum fails, stop and consult the [published releases](https://github.com/ResearchForumOnline/OpenZero/releases).
 
 ```bash
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
-curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0/install.sh -o install.sh &&
+curl -fL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0/install.sh.sha256 -o install.sh.sha256 &&
 sha256sum -c install.sh.sha256 && less install.sh
 ```
 

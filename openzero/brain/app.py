@@ -267,7 +267,7 @@ Available operator tool tags:
 - <browse>url</browse> for Moltbot webpage text extraction.
 - <speak>text</speak> for local Piper speech output.
 
-OpenZero 7.4 rules:
+OpenZero 7.5 rules:
 - Never mention deprecated branding.
 - Respect the Probability of Goodness threshold.
 - For greetings, casual conversation, explanations, and already-complete tasks, answer directly in plain text without a tool call.
@@ -622,6 +622,9 @@ def bitnet_status(config: Optional[Dict[str, str]] = None) -> Dict[str, object]:
 
 
 def effective_local_context_window(config: Dict[str, str], profile: Dict[str, object]) -> int:
+    if fit3.selected(config):
+        # A selected local server has its own slot. Ollama settings don't apply.
+        return fit3.status(config).get("context", fit3.CONTEXT)
     if local_engine_from(config) == "bitnet":
         return bitnet_context_window(config)
     try:
@@ -714,6 +717,7 @@ def resolve_local_model_selection(
         state = fit3.status(config)
         return {
             "model": fit3.MODEL, "saved_model": fit3.MODEL, "normalized_model": fit3.MODEL,
+            "context_window": state.get("context", fit3.CONTEXT),
             "status": "ready" if state["ready"] else "missing",
             "warning": "" if state["ready"] else state["message"],
             "installed_models": [fit3.MODEL] if state["ready"] else [],
@@ -1475,11 +1479,12 @@ def local_reply_token_budget(prompt: str, agent_mode: str = "chat") -> int:
         "brief answer",
         "concise answer",
     )
-    if any(marker in text for marker in concise_markers):
-        return 96
+    concise = any(marker in text for marker in concise_markers)
+    browser = False
     if "**[moltbot browser]**" in text:
-        return 192
-    return 1024 if str(agent_mode or "").lower() == "terminal" else 768
+        browser = True
+    terminal = str(agent_mode or "").lower() == "terminal"
+    return fit3.zmath_call("local_budget", int(concise), int(browser), int(terminal))
 
 
 def enforce_requested_reply_shape(reply: str, prompt: str) -> str:
@@ -4031,7 +4036,7 @@ def stats():
             "cpu": psutil.cpu_percent(),
             "ram": psutil.virtual_memory().percent,
             "mode": config.get("COMP_MODE", "hybrid").upper(),
-            "version": "7.4.0",
+            "version": "7.5.0",
             "autonomy_profile": configured_autonomy_profile(),
             "max_concurrent_workers": autonomous_worker_limit(),
             "hive": hive_label,
@@ -4042,7 +4047,7 @@ def stats():
             "model_warning": model_warning,
             "recommended_model": profile["recommended_model"],
             "node_tier": profile["node_tier"],
-            "context_window": effective_local_context_window(config, profile),
+            "context_window": local_resolution.get("context_window") or effective_local_context_window(config, profile),
             "ram_gb": profile["ram_gb"],
             "local_engine": local_engine_from(config),
             "bitnet_ready": bitnet_runtime["ready"],

@@ -1,6 +1,6 @@
 # Run SpectraMind Q ZChip Fit 3 locally
 
-OpenZero 7.4 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
+OpenZero 7.5 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
 
 ## Before you start
 
@@ -57,9 +57,25 @@ You can also add only `OPENZERO_FIT3_PORT=18185` to the local `.env` on a node w
 - **No visible reply.** Shorten the conversation. The API accepts text turns and returns an explicit error for empty content. It does not turn reasoning-only output into a user answer.
 - **Not enough memory.** Stop the dedicated server with Ctrl+C and select a smaller installed model. The repair command reports server status without switching models on its own.
 
+## How Fit 3 sizes a reply
+
+OpenZero checks the exact local alias first. It then asks the [pinned llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12969/tools/server/README.md) for its slot size via `GET /props` and the prompt size via `POST /v1/chat/completions/input_tokens`. These checks stay on the same loopback server. They generate no reply.
+
+The [ZMath program](../examples/openzero.zm) caps a slot at 8,192 tokens and respects smaller slots. It leaves one token free and limits the answer to the lesser of the requested budget and 4,096 tokens. With a 4,096-token slot and 3,800 prompt tokens, a request for 512 output tokens allows 295. If the prompt leaves no room, shorten the conversation and try again. The node keeps every turn and never retries the request with another model.
+
+Older llama.cpp builds can report the prompt through `/apply-template` and `/tokenize`. A server without `/props` must use the supplied 8,192-token launch settings. The status field `context_source` reads `launcher` in that case. A malformed response or unavailable tokenizer stops generation with an error.
+
 ## Optional signed V14 check
 
-With [ZMath Code 0.1.9](https://github.com/ResearchForumOnline/ZMath-Code/releases) installed, run the following with the path to your own compiler.
+From the node directory, use the built-in check without a compiler, model or running server.
+
+~~~sh
+python3 fit3_server.py --check-v14
+~~~
+
+The bundled calculation checks all 1,024 pairs from −16 through 15. The two-term example combines inputs 3 and −4 with weights −5 and 2 for a score of −23. This checks the arithmetic conventions only. Model inference remains in llama.cpp.
+
+For an independent check with [ZMath Code 0.1.9](https://github.com/ResearchForumOnline/ZMath-Code/releases) or later, add the path to your own compiler.
 
 ~~~sh
 python3 fit3_server.py --check-v14 /path/to/zmath
@@ -70,7 +86,11 @@ The helper pins the bundled ZMath package in an isolated temporary project, veri
 To test the running server before activation, use the optional generation probe instead.
 
 ~~~sh
-python3 fit3_server.py --probe /path/to/zmath
+python3 fit3_server.py --probe
 ~~~
 
 This repeats the ZMath check and sends the local server one synthetic dot-product question. The helper compares the visible answer with the computed score. It sends no project files and makes no settings changes. A mismatch can reflect answer formatting or model behavior. One match checks this request path only.
+
+Use `--probe /path/to/zmath` to keep the external reference. To rebuild the bundled Python module from this directory, run `zmath emit-host examples/openzero.zm -o brain/openzero_kernel.py` with ZMath Code 0.1.10. The node imports this generated module directly.
+
+After building the release from the repository root, run `python3 scripts/check_release.py --zmath /path/to/zmath` to compare a fresh compiler output with the packaged module and run the offline installation fixtures.

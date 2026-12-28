@@ -16,7 +16,7 @@ ENABLE_BITNET="false"
 ENABLE_TAB_PILOT="auto"
 SKIP_MODEL="false"
 INSTALL_DIR="${HOME}/openzero"
-RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0}"
+RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0}"
 RELEASE_URL="${RELEASE_BASE_URL}/openzero_release.zip"
 RELEASE_CHECKSUM_URL="${RELEASE_BASE_URL}/openzero_release.zip.sha256"
 TORRENT_URL="https://raw.githubusercontent.com/ResearchForumOnline/OpenZero/main/docs/downloads/ZeroMint_OS_v1.0.torrent"
@@ -74,7 +74,7 @@ echo "  â–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ�
 echo " â–ˆâ–ˆâ–ˆ    â–ˆâ–ˆ      â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆ  â–ˆâ–ˆ"
 echo "â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ"
 echo -e "${NC}"
-echo -e "${CYAN}>>> OPENZERO 7.4 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
+echo -e "${CYAN}>>> OPENZERO 7.5 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
 
 ensure_linux_packages() {
     if [ -f /etc/debian_version ]; then
@@ -343,7 +343,7 @@ write_env_defaults() {
 from pathlib import Path
 
 defaults = {
-    "OPENZERO_VERSION": "7.4.0",
+    "OPENZERO_VERSION": "7.5.0",
     "OPENZERO_DOMAIN": "http://127.0.0.1:1024",
     "OPENZERO_TAB_PILOT_URL": "${TAB_PILOT_URL}",
     "OPENZERO_HIVE_URL": "",
@@ -445,7 +445,7 @@ if current.get("OPENZERO_TAB_PILOT_URL", "").rstrip("/") == "https://openzero.ta
 
 # Existing model choices, including smaller Ollama models, are operator pins.
 # Version is release metadata, not a private user preference. Always migrate it.
-current["OPENZERO_VERSION"] = "7.4.0"
+current["OPENZERO_VERSION"] = "7.5.0"
 
 env_path.write_text("\n".join(f"{key}={value}" for key, value in sorted(current.items())) + "\n", encoding="utf-8")
 PY
@@ -506,7 +506,7 @@ if [[ "${ENABLE_TAB_PILOT}" != "false" ]] && \
     fi
 fi
 
-echo -e "${GREEN}>>> OPENZERO 7.4 INSTALLED${NC}"
+echo -e "${GREEN}>>> OPENZERO 7.5 INSTALLED${NC}"
 if grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${INSTALL_DIR}/.env"; then
     echo "Fit 3 needs its own local server. Follow ${INSTALL_DIR}/docs/FIT3.md and run python3 fit3_server.py --status from the node directory."
 fi

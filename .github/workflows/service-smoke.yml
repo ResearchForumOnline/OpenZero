@@ -63,10 +63,12 @@ jobs:
           import fit3_server
           class Alias(BaseHTTPRequestHandler):
               def do_GET(self):
-                  assert self.path == '/v1/models'
+                  assert self.path in ('/v1/models', '/props')
+                  payload = ({'default_generation_settings': {'n_ctx': 8192}} if self.path == '/props'
+                             else {'data': [{'id': 'spectramind-q'}]})
                   self.send_response(200)
                   self.end_headers()
-                  self.wfile.write(json.dumps({'data': [{'id': 'spectramind-q'}]}).encode())
+                  self.wfile.write(json.dumps(payload).encode())
           config = Path('.env')
           prior = 'ACTIVE_MODEL=gemma4:e2b\nOPERATOR_NOTE=keep\n'
           config.write_text(prior)

@@ -6,7 +6,7 @@ RETIRED_PLAINTEXT_KEYS = {"SUDO_PASS"}
 
 
 DEFAULTS: Dict[str, str] = {
-    "OPENZERO_VERSION": "7.4.0",
+    "OPENZERO_VERSION": "7.5.0",
     "OPENZERO_DOMAIN": "",
     "OPENZERO_HIVE_URL": "",
     "OPENZERO_HIVE_MODE": "local",

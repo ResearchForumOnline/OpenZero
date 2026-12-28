@@ -21,8 +21,8 @@ and hashes identify the exact validated files.
 Review and verify the pinned GitHub installer:
 
 ```bash
-curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh -o install.sh &&
-curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.4.0/install.sh.sha256 -o install.sh.sha256 &&
+curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0/install.sh -o install.sh &&
+curl -fsSL https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.5.0/install.sh.sha256 -o install.sh.sha256 &&
 sha256sum -c install.sh.sha256 && less install.sh
 ```
 

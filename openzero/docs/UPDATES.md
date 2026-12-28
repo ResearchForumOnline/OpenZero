@@ -1,5 +1,9 @@
 # OpenZero Updates
 
+## OpenZero 7.5.0
+
+Run [the V14 check](FIT3.md#optional-signed-v14-check) without a compiler. The same bundled ZMath module calculates reply limits for local tasks. Fit 3 checks the space left after counting the prompt on your local server. Saved choices, loopback settings and model files stay in place during an upgrade.
+
 ## OpenZero 7.4.0
 
 - On a new Linux node, choose `--large` to use [SpectraMind Q ZChip Fit 3](FIT3.md) with a dedicated local llama.cpp server. Supply the separate 30.13 GB file yourself. The standard profile still uses Ministral.

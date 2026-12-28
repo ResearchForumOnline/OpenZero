@@ -1,0 +1,48 @@
+# OpenZero · local reply limits and the signed V14 diagnostic.
+# The bundled llama.cpp launch uses one 8192-token slot.
+fn slot_limit() -> i64:
+    return 8192
+
+fn slot_context(actual: i64) -> i64:
+    if actual < 1:
+        return 0
+    return min(actual, slot_limit())
+
+# Reserve one spare slot. Never start a generation without room for output.
+fn fit3_budget(actual: i64, prompt: i64, requested: i64) -> i64:
+    let capacity = slot_context(actual)
+    if prompt < 1 or prompt >= capacity:
+        return 0
+    let want = min(4096, max(1, requested))
+    return min(want, capacity - prompt - 1)
+
+# Preserve the existing local task defaults and concise-request priority.
+fn local_budget(concise: i64, browser: i64, terminal: i64) -> i64:
+    if concise:
+        return 96
+    if browser:
+        return 192
+    if terminal:
+        return 1024
+    return 768
+
+# ZMath encodes activations in two's complement. ZChip weights use offset 16.
+fn product(x: i64, w: i64) -> i64:
+    assert(x >= -16 and x <= 15 and w >= -16 and w <= 15)
+    let a = pack5(x)
+    let b = v14(w + 16)
+    return signed5(a) * (unv14(b) - 16)
+
+fn verify_signed() -> i64:
+    let count = 0
+    for i in range(32):
+        let x = i - 16
+        for j in range(32):
+            let w = j - 16
+            assert(product(x, w) == x * w)
+            count += 1
+    return count
+
+fn main() -> i64:
+    assert(verify_signed() == 1024)
+    return product(3, -5) + product(-4, 2)

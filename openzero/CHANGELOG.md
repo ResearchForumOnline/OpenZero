@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.5.0 - 2026-12-28
+
+- Run local reply budgets with a bundled Python module generated from ZMath Code. Fit 3 measures the prompt on the selected local server and uses the available slot before requesting one answer.
+- Check all 1,024 signed input and weight products offline with `python3 fit3_server.py --check-v14`. Use `--probe` to ask a running local model one test question. Both commands still accept an external ZMath compiler path.
+- Report the active Fit 3 slot limit separately from Ollama settings. Keep the existing model choice and all chat roles when the prompt is too long.
+
 ## 7.4.0 - 2026-12-28
 
 - Use SpectraMind Q ZChip Fit 3 as the default large model with a dedicated local llama.cpp server. The large profile skips Ollama setup and automatic weight downloads.

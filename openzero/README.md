@@ -1,4 +1,4 @@
-# OpenZero 7.4
+# OpenZero 7.5
 
 For the large local profile, see [SpectraMind Q ZChip Fit 3](docs/FIT3.md). The standard install keeps the smaller Ollama runtime.
 
