@@ -6,7 +6,7 @@ Run `python fit3_server.py --plan --cpu` in the node folder. This prints the pla
 
 Automatic CPU mode leaves one logical processor free on machines with more than two available. For up to two workers the prompt batch is 64, rising to 128 for three or four, then 256. GPU-assisted mode keeps the existing engine default for CPU threads unless you request a count. This plan does not predict peak RAM or speed.
 
-OpenZero 7.5 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
+OpenZero 7.6 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
 
 ## Before you start
 

@@ -20,7 +20,12 @@ main node, or company-hosted database.**
 
 [Historical custom model archive mirror](models/archive-mirror-20261023/README.md): the exact Gemma and Qwen ZIPs have pinned source/model hashes, preserved OpenZero Community Source license terms, base-model notices, and a Python helper that reconstructs and verifies archives without extracting or executing them. These historical weights were trained on the earlier 2033-row mixture; they have not been retrained on the separately reviewed 1921-row dataset subset. Read the model card for provenance and privacy-review limits.
 
-## Large local model in 7.5
+## Large local model in 7.6
+
+Before loading a model, run `python fit3_server.py --plan --cpu` from the
+node folder. To compare a smaller CPU budget, add `--threads 2`. The plan
+uses the same ZMath settings as `--serve` and leaves your files unchanged.
+See [Fit 3](openzero/docs/FIT3.md) for details.
 
 **SpectraMind Q ZChip · Fit 3** is the default for new large local nodes. Use `--large` with the verified installer, then follow the [Fit 3 server guide](openzero/docs/FIT3.md). The model is a separate 30.13 GB file. The installer never downloads it. The standard install keeps the smaller Ministral model and upgrades preserve saved choices.
 
@@ -155,7 +160,7 @@ remain separate public resources.
 ZeroThink and Matrix bridge code is optional integration code for an
 operator-owned deployment, not a requirement to use a retired public website.
 Old release notes describe historical services; current installation guidance
-is this README and the 7.5 guides.
+is this README and the 7.6 guides.
 
 ## License and privacy
 
