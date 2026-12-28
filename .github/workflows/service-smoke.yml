@@ -1,0 +1,93 @@
+name: Offline Linux service checks
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  service-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build locally and exercise offline installation and upgrade fixtures
+        run: |
+          set -euo pipefail
+          python3 -B scripts/build_release.py
+          python3 -B scripts/check_release.py
+          python3 -m zipfile -e dist/openzero_release.zip "$RUNNER_TEMP/node"
+      - name: Render service files and check systemd syntax without privilege or package installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/node"
+          units="$RUNNER_TEMP/units"
+          mkdir "$units"
+          export OPENZERO_PYTHON_BIN="$(command -v python3)"
+          export OPENZERO_SERVICE_USER=www-data
+          test "$(id -un)" != "$OPENZERO_SERVICE_USER"
+          # Intercept every privileged operation, including the dependency import
+          # as another account. This is a template check, not a dependency test.
+          sudo() {
+            case "$1" in
+              install) [[ "$#" == 9 && "$9" == "$PWD/"* ]] ;;
+              -u) [[ "$2" == www-data && "$4" == "$OPENZERO_PYTHON_BIN" && "$5" == -c &&
+                     "$6" == 'import flask, flask_socketio, gunicorn' ]] ;;
+              tee) [[ "$2" == /etc/systemd/system/openzero-*.service ]] || exit 85
+                   cat > "$units/${2##*/}" ;;
+              systemctl) printf '%s\n' "$*" >> "$units/requests" ;;
+              *) exit 86 ;;
+            esac
+          }
+          readonly -f sudo
+          ( source ./setup_service.sh server )
+          for name in brain vision watchdog; do
+            grep -Fx 'User=www-data' "$units/openzero-$name.service"
+            grep -Fx 'NoNewPrivileges=yes' "$units/openzero-$name.service"
+          done
+          grep -F -- '--bind 127.0.0.1:1024' "$units/openzero-brain.service"
+          grep -Fx 'systemctl restart openzero-vision.service openzero-brain.service openzero-watchdog.service' "$units/requests"
+          systemd-analyze --man=no verify "$units"/openzero-*.service
+      - name: Check a local model alias and the systemd restart path without starting a model
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/node"
+          python3 -B - <<'PY'
+          import json, threading
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          from pathlib import Path
+          import fit3_server
+          class Alias(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  assert self.path == '/v1/models'
+                  self.send_response(200)
+                  self.end_headers()
+                  self.wfile.write(json.dumps({'data': [{'id': 'spectramind-q'}]}).encode())
+          config = Path('.env')
+          prior = 'ACTIVE_MODEL=gemma4:e2b\nOPERATOR_NOTE=keep\n'
+          config.write_text(prior)
+          with HTTPServer(('127.0.0.1', 0), Alias) as server:
+              worker = threading.Thread(target=server.serve_forever, daemon=True)
+              worker.start()
+              try:
+                  port = ['--port', str(server.server_port)]
+                  fit3_server.main(['--status'] + port)
+                  assert config.read_text() == prior
+                  fit3_server.main(['--activate'] + port)
+                  assert {'ACTIVE_MODEL=spectramind-q','OPERATOR_NOTE=keep'} <= set(config.read_text().splitlines())
+              finally:
+                  server.shutdown()
+          PY
+          # Simulate loaded units between restarts. PM2 and Ollama must stay idle.
+          systemctl() {
+            if [[ "$1" == show ]]; then echo loaded; return 0; fi
+            return 3
+          }
+          pm2() { exit 87; }
+          curl() { exit 88; }
+          python3() { [[ "$1" == */openzero_doctor.py ]] || exit 89; }
+          ( source ./ignite.sh --headless )
