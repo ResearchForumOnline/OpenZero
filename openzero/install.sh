@@ -74,7 +74,7 @@ echo "  â–ˆâ–ˆâ–ˆ   â–ˆâ–ˆâ–ˆâ–ˆâ–ˆ   â–ˆâ�
 echo " â–ˆâ–ˆâ–ˆ    â–ˆâ–ˆ      â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆ  â–ˆâ–ˆ"
 echo "â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ â–ˆâ–ˆ   â–ˆâ–ˆ â–ˆâ–ˆâ–ˆâ–ˆâ–ˆâ–ˆ"
 echo -e "${NC}"
-echo -e "${CYAN}>>> OPENZERO 7.5 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
+echo -e "${CYAN}>>> OPENZERO 7.6 INSTALLER // MODE=${MODE^^} // KALI=${ENABLE_KALI^^} // ISO=${ENABLE_ISO^^} // BITNET=${ENABLE_BITNET^^} // SKIP_MODEL=${SKIP_MODEL^^}${NC}"
 
 ensure_linux_packages() {
     if [ -f /etc/debian_version ]; then
@@ -506,7 +506,7 @@ if [[ "${ENABLE_TAB_PILOT}" != "false" ]] && \
     fi
 fi
 
-echo -e "${GREEN}>>> OPENZERO 7.5 INSTALLED${NC}"
+echo -e "${GREEN}>>> OPENZERO 7.6 INSTALLED${NC}"
 if grep -Eq '^ACTIVE_MODEL=spectramind-q[[:space:]]*$' "${INSTALL_DIR}/.env"; then
     echo "Fit 3 needs its own local server. Follow ${INSTALL_DIR}/docs/FIT3.md and run python3 fit3_server.py --status from the node directory."
 fi
