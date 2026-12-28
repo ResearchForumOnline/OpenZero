@@ -91,6 +91,6 @@ python3 fit3_server.py --probe
 
 This repeats the ZMath check and sends the local server one synthetic dot-product question. The helper compares the visible answer with the computed score. It sends no project files and makes no settings changes. A mismatch can reflect answer formatting or model behavior. One match checks this request path only.
 
-Use `--probe /path/to/zmath` to keep the external reference. To rebuild the bundled Python module from this directory, run `zmath emit-host examples/openzero.zm -o brain/openzero_kernel.py` with ZMath Code 0.1.10. The node imports this generated module directly.
+Use `--probe /path/to/zmath` to keep the external reference. To rebuild the bundled Python module from this directory, run `zmath emit-host examples/openzero.zm -o brain/openzero_kernel.py` with [ZMath Code 0.1.11](https://github.com/ResearchForumOnline/ZMath-Code/releases/tag/v0.1.11). The node imports this generated module directly.
 
 After building the release from the repository root, run `python3 scripts/check_release.py --zmath /path/to/zmath` to compare a fresh compiler output with the packaged module and run the offline installation fixtures.
