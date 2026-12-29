@@ -64,6 +64,8 @@ with patch.object(requests.sessions.Session,"request",blocked):
     settings = {"LOCAL_ENGINE":"ollama", "ACTIVE_MODEL":"example", "OPENZERO_CPU_PROFILE":"quiet",
                 "OPENZERO_OLLAMA_NUM_BATCH":"2", "OPENZERO_OLLAMA_CONTEXT_WINDOW":"999999"}
     with patch.dict(sys.modules, {"psutil":SimpleNamespace(cpu_count=lambda logical:12)}), \
+         patch("os.sched_getaffinity", return_value={1,3}, create=True), \
+         patch("os.process_cpu_count", return_value=8, create=True), \
          patch.object(routes.requests,"post") as engine:
         engine.return_value.status_code = 200
         engine.return_value.json.return_value = {"response":"offline"}
@@ -73,7 +75,7 @@ with patch.object(requests.sessions.Session,"request",blocked):
             ) == expected
         assert routes.run_ollama_generate("example", "hello", settings, {"context_window":8192}, 2, 0.4)=="offline"
         opts = engine.call_args.kwargs["json"]["options"]
-        assert (opts["num_ctx"],opts["num_thread"],opts["num_batch"],opts["num_predict"])==(32768,4,64,2), opts
+        assert (opts["num_ctx"],opts["num_thread"],opts["num_batch"],opts["num_predict"])==(32768,2,64,2), opts
     with patch.object(routes,"current_config",return_value=cfg), \
          patch.object(routes,"openzero_model_api_authorized",return_value=True), \
          patch.object(routes,"openzero_api_authorized",return_value=True), \

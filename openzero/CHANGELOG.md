@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.6.1
+
+- Plan local Ollama, BitNet and Fit 3 workers from the CPUs available to OpenZero. A two-CPU process on a larger host now limits even an explicit request for eight workers to two. The plan is reevaluated on every launch or request.
+- Show the detected CPU limit with `python fit3_server.py --plan --cpu`. The included ZMath Code 0.1.14 module runs without a separate compiler.
+
 ## 7.6.0
 
 - Preview local Fit 3 CPU threads and prompt batches with `python fit3_server.py --plan --cpu` before loading any weights. Use `--threads N` to request a smaller CPU budget.

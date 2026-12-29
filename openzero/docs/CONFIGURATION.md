@@ -8,7 +8,7 @@ Never commit real `.env` files.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `OPENZERO_VERSION` | `7.6.0` | Version label. |
+| `OPENZERO_VERSION` | `7.6.1` | Version label. |
 | `OPENZERO_DOMAIN` | `http://127.0.0.1:1024` | Local panel reference; no remote service dependency. |
 | `SERVER_PORT` | `1024` | Panel/API port when configured. |
 | `ACTIVE_MODEL` | `hf.co/shafire/OpenZero-Ministral3-8B-Runtime-Agent-GGUF:Q5_K_M` | Verified local runtime default. |
@@ -60,6 +60,8 @@ or when the run completes, errors, stops, or is revoked.
 | `OPENZERO_OLLAMA_KEEP_ALIVE` | `10m` |
 | `OPENZERO_OLLAMA_CONTEXT_WINDOW` | `0` |
 | `BITNET_THREADS` | `0` |
+
+Local Ollama and BitNet plans use the same CPU limit as the Fit 3 launcher. OpenZero uses the smallest positive count available from the machine, the Python process and the OS affinity mask, with one worker if all probes fail. A positive worker request stays within that limit. For example, requesting eight threads with a two-CPU affinity mask gives two workers. The plan has no effect on the OS mask and does not infer container time quotas.
 
 `OPENZERO_OLLAMA_CONTEXT_WINDOW=0` uses the hardware-derived context window.
 Set an explicit value such as `4096` when a smaller local prompt budget improves

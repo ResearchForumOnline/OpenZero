@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from brain import fit3
-from brain.openzero_config import save_env_values
+from brain.openzero_config import available_cpus, save_env_values
 
 ROOT = Path(__file__).resolve().parent
 
@@ -32,12 +32,7 @@ def engine_plan(cpu, requested=0, cores=None):
     if not 0 <= requested <= 2**31 - 1:
         raise ValueError("Choose a thread count from 1 to 2147483647, or 0 for automatic.")
     if cores is None:
-        cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-        if hasattr(os, "sched_getaffinity"):
-            try:
-                cores = min(cores, len(os.sched_getaffinity(0)))
-            except OSError:
-                pass
+        cores = available_cpus()
     workers = fit3.zmath_call("threads", max(1, cores), 0, requested)
     return {"threads": workers if cpu or requested else None,
             "batch": fit3.zmath_call("prefill_batch", int(cpu), workers),
@@ -108,10 +103,11 @@ def main(argv=None):
         if args.threads and not (args.plan or args.serve):
             parser.error("--threads requires --plan or --serve")
         if args.plan or args.serve:
-            plan = engine_plan(args.cpu, args.threads)
+            cores = available_cpus()
+            plan = engine_plan(args.cpu, args.threads, cores)
             if args.plan:
                 print(f"Threads {plan['threads'] or 'engine default'} | prompt batch {plan['batch']} "
-                      f"| microbatch {plan['micro']} | context {fit3.CONTEXT}")
+                      f"| microbatch {plan['micro']} | context {fit3.CONTEXT} | available CPUs {cores}")
                 return 0
         if args.check_v14 is not False:
             zmath_score(args.check_v14)

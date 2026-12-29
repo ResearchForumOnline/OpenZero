@@ -1,6 +1,6 @@
 # OpenZero Updates
 
-## OpenZero 7.6.0
+## OpenZero 7.6.1
 
 - Preview local Fit 3 CPU threads and prompt batches with `python fit3_server.py --plan --cpu` before loading any weights. Use `--threads N` to request a smaller CPU budget.
 - Keep complete local exchanges and skip incomplete older replies. ZMath now plans engine threads, memory tiers, context and prompt batches, using the checked-in Python runtime.

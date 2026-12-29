@@ -16,10 +16,9 @@ class EnginePlanTests(unittest.TestCase):
         for cores, mode, threads, bitnet in itertools.product(
                 (1, 2, 3, 4, 16), ("balanced", "quiet", "full", "compact", "turbo", "other"),
                 (0, -7, 1, 6, 80), (0, -2, 1, 8, 128)):
-            probe = SimpleNamespace(cpu_count=lambda logical: cores)
             settings = {"OPENZERO_CPU_PROFILE": mode, "OPENZERO_OLLAMA_THREADS": str(threads),
                         "BITNET_THREADS": str(bitnet)}
-            with patch.dict(sys.modules, {"psutil": probe}):
+            with patch.object(config, "available_cpus", return_value=cores):
                 profile = config.cpu_performance_profile(settings)
             expected = cores - int(cores > 2)
             if mode in ("quiet", "compact"):
@@ -74,6 +73,54 @@ class EnginePlanTests(unittest.TestCase):
             self.assertEqual(zmath_call("dialogue_rows", rows), expected)
 
 
+
+
+class CpuLimitTests(unittest.TestCase):
+    def test_smallest_positive_reading_and_one_worker_floor(self):
+        for readings in itertools.product((-1, 0, 1, 2, 6, 32, 2**63 - 1), repeat=3):
+            expected = min((n for n in readings if n > 0), default=1)
+            self.assertEqual(zmath_call("available_cpus", *readings), expected, readings)
+
+    def test_all_three_engines_honor_affinity_and_recheck_changes(self):
+        import fit3_server as server
+
+        probe = SimpleNamespace(cpu_count=lambda logical: 48)
+        settings = {"OPENZERO_OLLAMA_THREADS": "24", "BITNET_THREADS": "90"}
+        with patch.dict(sys.modules, {"psutil": probe}), \
+                patch.object(config.os, "process_cpu_count", return_value=16, create=True), \
+                patch.object(config.os, "sched_getaffinity", create=True) as affinity:
+            for count in (2, 5, 48, 1):
+                affinity.return_value = set(range(count))
+                cap = min(16, count)
+                profile = config.cpu_performance_profile(settings)
+                self.assertEqual(profile["cpu_cores"], cap)
+                self.assertEqual((profile["threads"], profile["bitnet_threads"]), (cap, cap))
+                self.assertEqual(server.engine_plan(True, 512)["threads"], cap)
+                self.assertEqual(server.engine_plan(True)["threads"], cap - int(cap > 2))
+                self.assertEqual(server.engine_plan(False, 1)["threads"], 1)
+                self.assertIsNone(server.engine_plan(False)["threads"])
+            affinity.assert_called_with(0)
+
+    def test_portable_affinity_fallback_and_inaccessible_process(self):
+        process = SimpleNamespace(cpu_affinity=lambda: [4, 7])
+        probe = SimpleNamespace(cpu_count=lambda logical: 24, Process=lambda: process)
+        with patch.dict(sys.modules, {"psutil": probe}), \
+                patch.object(config.os, "process_cpu_count", return_value=8, create=True), \
+                patch.object(config.os, "sched_getaffinity", side_effect=OSError, create=True):
+            self.assertEqual(config.available_cpus(), 2)
+            with patch.object(process, "cpu_affinity", side_effect=PermissionError):
+                self.assertEqual(config.available_cpus(), 8)
+            process.cpu_affinity = lambda: []
+            self.assertEqual(config.available_cpus(), 8)
+
+    def test_minimal_python_and_missing_counts(self):
+        with patch.dict(sys.modules, {"psutil": None}), \
+                patch.object(config.os, "process_cpu_count", return_value=None, create=True), \
+                patch.object(config.os, "sched_getaffinity", side_effect=OSError, create=True), \
+                patch.object(config.os, "cpu_count", return_value=8) as machine:
+            self.assertEqual(config.available_cpus(), 8)
+            machine.return_value = None
+            self.assertEqual(config.available_cpus(), 1)
 
 
 class Fit3LaunchPlanTests(unittest.TestCase):

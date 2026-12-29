@@ -118,7 +118,7 @@ def exercise(version, flags, prior, expected, extract=False, reject=False, corru
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--zmath", type=Path, help="compare the module with a fresh ZMath Code 0.1.12 build")
+    parser.add_argument("--zmath", type=Path, help="compare the module with a fresh ZMath Code 0.1.14 build")
     args = parser.parse_args()
     if args.zmath:
         with tempfile.TemporaryDirectory(prefix="openzero kernel ") as directory:
@@ -127,7 +127,7 @@ if __name__ == "__main__":
                             "examples/openzero.zm", "-o", str(output)],
                            cwd=SOURCE, check=True, timeout=30)
             if output.read_text(encoding="utf-8") != (SOURCE / "brain/openzero_kernel.py").read_text(encoding="utf-8"):
-                raise SystemExit("Regenerate brain/openzero_kernel.py with ZMath Code 0.1.12.")
+                raise SystemExit("Regenerate brain/openzero_kernel.py with ZMath Code 0.1.14.")
             print("Bundled module matches fresh ZMath output.")
     release = check_assets()
     exercise(release, [], "", {"ACTIVE_MODEL": SMALL, "LOCAL_ENGINE": "ollama"})

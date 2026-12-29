@@ -4,6 +4,8 @@
 
 Run `python fit3_server.py --plan --cpu` in the node folder. This prints the planned CPU workers, prompt batch, microbatch and context without opening a model, starting a server or changing settings. Try `--threads 2` with the same command and use that option with `--serve` if you prefer the lower limit.
 
+The plan includes the number of available CPUs. ZMath takes the smallest positive reading from the host's logical CPU count, the Python process count and CPU affinity. OpenZero can read affinity directly on Linux or through the optional psutil module on supported systems. This does not measure a container's fractional CPU time quota. The setting limits workers without changing affinity or OS settings.
+
 Automatic CPU mode leaves one logical processor free on machines with more than two available. For up to two workers the prompt batch is 64, rising to 128 for three or four, then 256. GPU-assisted mode keeps the existing engine default for CPU threads unless you request a count. This plan does not predict peak RAM or speed.
 
 OpenZero 7.6 uses `spectramind-q` for the large local profile. The model runs in a dedicated llama.cpp process. Standard installations keep the smaller Ministral/Ollama route. The existing Gemma and BitNet options remain available.
@@ -99,7 +101,7 @@ This repeats the ZMath check and sends the local server one synthetic dot-produc
 
 Use `--probe /path/to/zmath` to keep the external reference. The node imports the generated Python module directly. It also applies the same reply ceiling to local Ollama and chooses complete exchanges for the [Ollama chat API](API.md#message-and-reply-limits). Those character limits apply only to the flattened Ollama dialogue. Fit 3 keeps its native message list.
 
-To verify the bundled module from the directory containing `fit3_server.py`, use [ZMath Code 0.1.12](https://github.com/ResearchForumOnline/ZMath-Code/releases/tag/v0.1.12) and a fresh output path. The compiler refuses to overwrite an existing file.
+To verify the bundled module from the directory containing `fit3_server.py`, use [ZMath Code 0.1.14](https://github.com/ResearchForumOnline/ZMath-Code/releases/tag/v0.1.14) and a fresh output path. The compiler refuses to overwrite an existing file.
 
 ~~~sh
 tmp=$(mktemp -d)

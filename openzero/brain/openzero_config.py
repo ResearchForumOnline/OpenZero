@@ -11,7 +11,7 @@ RETIRED_PLAINTEXT_KEYS = {"SUDO_PASS"}
 
 
 DEFAULTS: Dict[str, str] = {
-    "OPENZERO_VERSION": "7.6.0",
+    "OPENZERO_VERSION": "7.6.1",
     "OPENZERO_DOMAIN": "",
     "OPENZERO_HIVE_URL": "",
     "OPENZERO_HIVE_MODE": "local",
@@ -233,15 +233,34 @@ def _bounded(value: int) -> int:
     return max(-(1 << 63), min((1 << 63) - 1, value))
 
 
-def cpu_performance_profile(env: Dict[str, str]) -> Dict[str, object]:
+def available_cpus() -> int:
+    """Read the current process limits on each plan without changing affinity."""
     try:
         import psutil
+    except (ImportError, OSError):
+        psutil = None
 
-        cores = psutil.cpu_count(logical=True) or os.cpu_count() or 2
-    except Exception:
-        cores = os.cpu_count() or 2
+    def measure(read_count):
+        try:
+            count = read_count()
+        except Exception:
+            # Optional OS and psutil probes can fail independently, including
+            # permission errors on hosts with restricted process information.
+            return 0
+        return _bounded(count) if type(count) is int and count > 0 else 0
 
-    cores = _bounded(max(1, int(cores)))
+    machine = measure(lambda: psutil.cpu_count(logical=True)) if psutil else 0
+    if not machine:
+        machine = measure(os.cpu_count)
+    process = measure(os.process_cpu_count) if hasattr(os, "process_cpu_count") else 0
+    affinity = measure(lambda: len(os.sched_getaffinity(0))) if hasattr(os, "sched_getaffinity") else 0
+    if not affinity and psutil:
+        affinity = measure(lambda: len(psutil.Process().cpu_affinity()))
+    return zmath_call("available_cpus", machine, process, affinity)
+
+
+def cpu_performance_profile(env: Dict[str, str]) -> Dict[str, object]:
+    cores = available_cpus()
     profile = (env.get("OPENZERO_CPU_PROFILE") or "balanced").strip().lower()
     mode = {"max": 1, "full": 1, "turbo": 1, "compact": 2, "low": 2, "quiet": 2}.get(profile, 0)
     requested = _bounded(env_int(env, "OPENZERO_OLLAMA_THREADS"))

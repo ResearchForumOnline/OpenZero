@@ -39,6 +39,16 @@ fn include_exchange(chars: i64, rows: i64, older_chars: i64, older_rows: i64) ->
         return 0
     return chars + newline + older_chars
 
+# A host may report every logical CPU even inside a restricted process.
+# Ignore unavailable readings (0). A failed probe cannot widen a known cap.
+fn available_cpus(machine: i64, process: i64, affinity: i64) -> i64:
+    let cap = max(0, machine)
+    if process > 0 and (cap == 0 or process < cap):
+        cap = process
+    if affinity > 0 and (cap == 0 or affinity < cap):
+        cap = affinity
+    return max(1, cap)
+
 # Machine profile for the local model engines. Mode 0 = balanced, 1 = full,
 # 2 = quiet. An explicit positive override wins without oversubscribing.
 fn threads(cores: i64, mode: i64, requested: i64) -> i64:
