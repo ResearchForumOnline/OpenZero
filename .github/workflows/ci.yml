@@ -35,3 +35,24 @@ jobs:
         run: python scripts/build_release.py
       - name: Verify published file layout and exercise offline Linux install and migration fixtures
         run: python scripts/check_release.py
+
+  docker-python:
+    # Match openzero/Dockerfile's Ubuntu base and default Python minor.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Check Docker requirements and offline panel startup
+        run: |
+          python -m venv "$RUNNER_TEMP/openzero-pins"
+          py="$RUNNER_TEMP/openzero-pins/bin/python"
+          "$py" -m pip --isolated install --only-binary=:all: -r openzero/requirements.txt
+          "$py" -m pip check
+          "$py" -m unittest -v openzero.tests.test_independent_boot
