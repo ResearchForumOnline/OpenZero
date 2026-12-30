@@ -49,7 +49,8 @@ if [[ -f "${ENV_FILE}" ]] && grep -Eq '^ACTIVE_MODEL=.+$' "${ENV_FILE}"; then
     SKIP_MODEL="true"
 fi
 if [[ "${ENABLE_BITNET}" != "true" && -f "${ENV_FILE}" ]]; then
-    if grep -Eq '^(LOCAL_ENGINE=bitnet|BITNET_ENABLED=true|ACTIVE_MODEL=bitnet-b1\.58-2b-4t)$' "${ENV_FILE}"; then
+    # A previously enabled optional engine may be idle after a model switch.
+    if grep -Eq '^(LOCAL_ENGINE=bitnet|ACTIVE_MODEL=bitnet-b1\.58-2b-4t)$' "${ENV_FILE}"; then
         ENABLE_BITNET="true"
     fi
 fi

@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.6.2
+
+- Fit 3, Ollama and BitNet take Linux cgroup v2 CPU quotas into account alongside CPU affinity. A 1.5 CPU quota permits up to two workers, with the operating system enforcing the time budget. Explicit smaller requests still apply.
+- Adding optional BitNet support during an upgrade now keeps your selected model. The installer tests cover a saved Fit 3 selection, including upgrades initiated by an older updater.
+- Run `python fit3_server.py --plan --cpu` in the node folder to inspect the effective worker limit and batch settings without downloading weights.
+
 ## 7.6.1
 
 - Plan local Ollama, BitNet and Fit 3 workers from the CPUs available to OpenZero. A two-CPU process on a larger host now limits even an explicit request for eight workers to two. The plan is reevaluated on every launch or request.

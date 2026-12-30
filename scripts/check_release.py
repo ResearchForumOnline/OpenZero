@@ -78,6 +78,19 @@ def exercise(version, flags, prior, expected, extract=False, reject=False, corru
     if expected.get("ACTIVE_MODEL") == LARGE:
         body += "install_ollama\n"
     body += "write_env_defaults\n"
+    if "--bitnet" in flags:
+        # A fixture stands in for the optional runtime. No dependencies,
+        # weights or engine are installed in this migration test.
+        body += r"""
+cd "$INSTALL_DIR"
+cat > install_bitnet.sh <<'STUB'
+#!/usr/bin/sh
+set -eu
+printf '%s\n' "$@" > bitnet-args
+STUB
+[[ -x install_bitnet.sh ]] || chmod +x install_bitnet.sh
+install_bitnet_runtime
+"""
     with tempfile.TemporaryDirectory(prefix="openzero release ") as name:
         target = Path(name) / "openzero"
         target.mkdir()
@@ -104,6 +117,9 @@ def exercise(version, flags, prior, expected, extract=False, reject=False, corru
         assert settings["OPENZERO_REPAIR_PULL_MODELS"] == "false"
         for key, value in expected.items():
             assert settings[key] == value, key
+        if "--bitnet" in flags:
+            command = (target / "bitnet-args").read_text().splitlines()
+            assert command == (["--install"] if prior else ["--install", "--activate"]), command
         if extract:
             assert (target / "fit3_server.py").is_file() and (target / "docs/FIT3.md").is_file()
             subprocess.run([sys.executable, "-B", "skills/validate_catalog.py"],
@@ -141,4 +157,7 @@ if __name__ == "__main__":
               "NOTE": "keep=this"})
     exercise(release, [], "ACTIVE_MODEL=spectramind-q\nOPENZERO_FIT3_PORT=19185\n",
              {"ACTIVE_MODEL": LARGE, "LOCAL_ENGINE": "llama.cpp", "OPENZERO_FIT3_PORT": "19185"})
-    print("Checked packaged scripts, URLs, SHA-256s, local extraction and seven installer scenarios.")
+    exercise(release, ["--bitnet"], "", {"ACTIVE_MODEL": SMALL})
+    exercise(release, ["--bitnet"], "ACTIVE_MODEL=spectramind-q\nOPENZERO_FIT3_PORT=19185\nBITNET_ENABLED=true\n",
+             {"ACTIVE_MODEL": LARGE, "LOCAL_ENGINE": "llama.cpp", "OPENZERO_FIT3_PORT": "19185"})
+    print("Checked packaged scripts, URLs, SHA-256s, local extraction and nine installer scenarios.")

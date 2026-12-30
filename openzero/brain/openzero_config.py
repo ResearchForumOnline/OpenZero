@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+import sys
 from typing import Dict
 
 if __package__:
@@ -11,7 +13,7 @@ RETIRED_PLAINTEXT_KEYS = {"SUDO_PASS"}
 
 
 DEFAULTS: Dict[str, str] = {
-    "OPENZERO_VERSION": "7.6.1",
+    "OPENZERO_VERSION": "7.6.2",
     "OPENZERO_DOMAIN": "",
     "OPENZERO_HIVE_URL": "",
     "OPENZERO_HIVE_MODE": "local",
@@ -233,6 +235,33 @@ def _bounded(value: int) -> int:
     return max(-(1 << 63), min((1 << 63) - 1, value))
 
 
+def _linux_cpu_quota(membership=Path("/proc/self/cgroup"), mount=Path("/sys/fs/cgroup")):
+    """Smallest visible cpu.max budget on a standard unified hierarchy."""
+    try:
+        rows = membership.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return 0, 0
+    path = next((s[3:] for s in rows if s.startswith("0::/")), "")
+    if not path or ".." in path.split("/") or "\x00" in path:
+        return 0, 0
+    current = mount.joinpath(*path.split("/")[1:])
+    # The process can have a private cgroup namespace. Only inspect entries
+    # below its visible root. A missing or unlimited child never clears a cap.
+    best, period = 0, 0
+    while True:
+        try:
+            raw = (current / "cpu.max").read_text(encoding="ascii").split()
+            if len(raw) == 2 and all(v.isdecimal() for v in raw):
+                q, p = map(int, raw)
+                if 0 < q < 2**63 and 0 < p < 2**63 and (not best or q * period < best * p):
+                    best, period = q, p
+        except (OSError, ValueError):
+            pass
+        if current == mount:
+            return best, period
+        current = current.parent
+
+
 def available_cpus() -> int:
     """Read the current process limits on each plan without changing affinity."""
     try:
@@ -256,7 +285,11 @@ def available_cpus() -> int:
     affinity = measure(lambda: len(os.sched_getaffinity(0))) if hasattr(os, "sched_getaffinity") else 0
     if not affinity and psutil:
         affinity = measure(lambda: len(psutil.Process().cpu_affinity()))
-    return zmath_call("available_cpus", machine, process, affinity)
+    visible = zmath_call("available_cpus", machine, process, affinity)
+    if sys.platform != "linux":
+        return visible
+    quota, period = _linux_cpu_quota()
+    return zmath_call("quota_cpus", visible, quota, period)
 
 
 def cpu_performance_profile(env: Dict[str, str]) -> Dict[str, object]:

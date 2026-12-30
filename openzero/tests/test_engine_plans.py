@@ -2,6 +2,7 @@
 import itertools
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -75,7 +76,54 @@ class EnginePlanTests(unittest.TestCase):
 
 
 
+class CgroupTests(unittest.TestCase):
+    def test_nested_and_unavailable_v2_quota(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            member = base / "cgroup"
+            root = base / "mount"
+            leaf = root / "slice" / "service"
+            leaf.mkdir(parents=True)
+            def quota():
+                return config._linux_cpu_quota(member, root)
+            self.assertEqual(quota(), (0, 0))
+            member.write_text("0::/slice/service\n")
+            (root / "cpu.max").write_text("300000 100000")
+            (leaf.parent / "cpu.max").write_text("150000 100000")
+            for invalid in ("max 100000", "1 0", "-1 200", "bad", "1 2 3"):
+                (leaf / "cpu.max").write_text(invalid)
+                self.assertEqual(quota(), (150000, 100000))
+            (leaf / "cpu.max").write_text("1 2")
+            self.assertEqual(quota(), (1, 2))
+            member.write_text("0::/\n")
+            self.assertEqual(quota(), (300000, 100000))
+            member.write_text("0::/../escape\n")
+            self.assertEqual(quota(), (0, 0))
+
+
 class CpuLimitTests(unittest.TestCase):
+    def setUp(self):
+        # CI runners may themselves have a cgroup. Existing affinity fixtures
+        # model an unrestricted quota unless they specify one.
+        quota = patch.object(config, "_linux_cpu_quota", return_value=(0, 0))
+        self.probe = quota.start()
+        self.addCleanup(quota.stop)
+
+    def test_fractional_limits_apply_to_all_three_engines(self):
+        import fit3_server as server
+        with (patch.object(sys, "platform", "linux"),
+              patch.dict(sys.modules, {"psutil": None}),
+              patch.object(config.os, "cpu_count", return_value=48),
+              patch.object(config.os, "process_cpu_count", return_value=24, create=True),
+              patch.object(config.os, "sched_getaffinity", return_value=set(range(8)), create=True)):
+            for quota, expected in ((50000,1), (150000,2), (200000,2), (0,8), (999999,8)):
+                self.probe.return_value = quota, 100000
+                profile = config.cpu_performance_profile({"OPENZERO_CPU_PROFILE":"full"})
+                self.assertEqual((profile["threads"], profile["bitnet_threads"]), (expected, expected))
+                self.assertEqual(server.engine_plan(True, requested=64)["threads"], expected)
+            self.assertEqual(zmath_call("quota_cpus", 8, 2**63-1, 2**63-2), 2)
+
+
     def test_smallest_positive_reading_and_one_worker_floor(self):
         for readings in itertools.product((-1, 0, 1, 2, 6, 32, 2**63 - 1), repeat=3):
             expected = min((n for n in readings if n > 0), default=1)

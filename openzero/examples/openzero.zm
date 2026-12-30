@@ -49,6 +49,14 @@ fn available_cpus(machine: i64, process: i64, affinity: i64) -> i64:
         cap = affinity
     return max(1, cap)
 
+# Linux cgroup v2 provides a time quota over a period, not a core count.
+# A partial worker can use the remaining time. Round up without overflow,
+# never exceed a smaller affinity limit, and retain at least one worker.
+fn quota_cpus(visible: i64, quota: i64, period: i64) -> i64:
+    if quota < 1 or period < 1:
+        return max(1, visible)
+    return min(max(1, visible), 1 + (quota - 1) / period)
+
 # Machine profile for the local model engines. Mode 0 = balanced, 1 = full,
 # 2 = quiet. An explicit positive override wins without oversubscribing.
 fn threads(cores: i64, mode: i64, requested: i64) -> i64:

@@ -16,7 +16,7 @@ ENABLE_BITNET="false"
 ENABLE_TAB_PILOT="auto"
 SKIP_MODEL="false"
 INSTALL_DIR="${HOME}/openzero"
-RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.6.1}"
+RELEASE_BASE_URL="${OPENZERO_RELEASE_BASE_URL:-https://github.com/ResearchForumOnline/OpenZero/releases/download/v7.6.2}"
 RELEASE_URL="${RELEASE_BASE_URL}/openzero_release.zip"
 RELEASE_CHECKSUM_URL="${RELEASE_BASE_URL}/openzero_release.zip.sha256"
 TORRENT_URL="https://raw.githubusercontent.com/ResearchForumOnline/OpenZero/main/docs/downloads/ZeroMint_OS_v1.0.torrent"
@@ -54,7 +54,9 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+BITNET_ACTIVATE="true"
 if [[ -f "${INSTALL_DIR}/.env" ]] && grep -Eq '^ACTIVE_MODEL=.+$' "${INSTALL_DIR}/.env"; then
+    BITNET_ACTIVATE="false"
     # Direct upgrades and update.sh must both leave a saved model alone.
     SKIP_MODEL="true"
 fi
@@ -330,8 +332,14 @@ install_bitnet_runtime() {
         return 1
     fi
     echo -e "${CYAN}Installing the optional Microsoft BitNet 1-bit lane...${NC}"
-    if ! ./install_bitnet.sh --install --activate; then
-        echo -e "${GOLD}BitNet install did not complete cleanly. OpenZero will keep the Gemma/Ollama lane active unless you repair BitNet later from the panel.${NC}"
+    # update.sh from an older release can infer --bitnet from BITNET_ENABLED
+    # alone. Maintaining that runtime must never change an existing selection.
+    local options=(--install)
+    if [[ "$BITNET_ACTIVATE" == "true" ]]; then
+        options+=(--activate)
+    fi
+    if ! ./install_bitnet.sh "${options[@]}"; then
+        echo -e "${GOLD}BitNet install did not complete cleanly. Your current model stays selected. Repair BitNet from the panel.${NC}"
         return 1
     fi
 }
@@ -343,7 +351,7 @@ write_env_defaults() {
 from pathlib import Path
 
 defaults = {
-    "OPENZERO_VERSION": "7.6.1",
+    "OPENZERO_VERSION": "7.6.2",
     "OPENZERO_DOMAIN": "http://127.0.0.1:1024",
     "OPENZERO_TAB_PILOT_URL": "${TAB_PILOT_URL}",
     "OPENZERO_HIVE_URL": "",
@@ -445,7 +453,7 @@ if current.get("OPENZERO_TAB_PILOT_URL", "").rstrip("/") == "https://openzero.ta
 
 # Existing model choices, including smaller Ollama models, are operator pins.
 # Version is release metadata, not a private user preference. Always migrate it.
-current["OPENZERO_VERSION"] = "7.6.1"
+current["OPENZERO_VERSION"] = "7.6.2"
 
 env_path.write_text("\n".join(f"{key}={value}" for key, value in sorted(current.items())) + "\n", encoding="utf-8")
 PY
